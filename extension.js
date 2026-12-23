@@ -156,7 +156,6 @@ class EmptyFileDecorationProvider {
 const INDEX_SETTINGS = ['emptyFiles.folders', 'emptyFiles.whitespaceOnly', 'files.exclude', 'search.exclude'];
 
 function activate(context) {
-	// Output → Empty File Highlighter: errors, and what each folder scan found.
 	const log = vscode.window.createOutputChannel(context.extension.packageJSON.displayName, { log: true });
 	const logError = error => log.error(error);
 	const provider = new EmptyFileDecorationProvider(log);

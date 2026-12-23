@@ -1,6 +1,12 @@
 # Changelog
 
-All notable changes to Empty File Highlighter. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+All notable changes to Empty File Highlighter Plus, and to Empty File Highlighter before it. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [0.1.0] - 2026-12-23
+
+### Changed
+
+- Published as Empty File Highlighter Plus (`fibber.empty-file-highlighter-plus`), a fork of Empty File Highlighter by Teodor Daraktchiev. The settings keep their names (`emptyFiles.`); the Output channel and the settings heading take the new name.
 
 ## [0.0.5] - 2026-12-23
 
