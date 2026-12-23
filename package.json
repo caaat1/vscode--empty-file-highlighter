@@ -2,6 +2,9 @@
 	"activationEvents": [
 		"onStartupFinished"
 	],
+	"author": {
+		"name": "KGolov"
+	},
 	"capabilities": {
 		"untrustedWorkspaces": {
 			"supported": true
@@ -40,6 +43,11 @@
 			"title": "Empty File Highlighter Plus"
 		}
 	},
+	"contributors": [
+		{
+			"name": "Teodor Daraktchiev"
+		}
+	],
 	"description": "Marks empty files, and the folders holding them, in the Explorer. A fork of Empty File Highlighter.",
 	"displayName": "Empty File Highlighter Plus",
 	"engines": {
