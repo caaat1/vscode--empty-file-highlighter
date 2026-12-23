@@ -2,6 +2,12 @@
 
 All notable changes to Empty File Highlighter Plus, and to Empty File Highlighter before it. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.1.1] - 2026-12-23
+
+### Changed
+
+- The readme is plain: no emoji in the title and headings, no promotional lines, and a settings section giving each setting's key and default.
+
 ## [0.1.0] - 2026-12-23
 
 ### Changed

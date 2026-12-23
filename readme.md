@@ -1,41 +1,39 @@
-# Empty File Highlighter Plus 🚀
+# Empty File Highlighter Plus
 
-Easily identify empty files directly inside Visual Studio Code’s Explorer view — without opening them or using the terminal. Perfect for keeping large workspaces clean and spotting configuration files that were left blank by mistake!
+**Empty File Highlighter Plus** marks empty files in the Explorer with a badge, and the folders that hold them, so they can be found without opening them. It is a fork of [Empty File Highlighter](https://marketplace.visualstudio.com/items?itemName=TeodorDaraktchiev.empty-file-highlighter) by Teodor Daraktchiev, adding folder marks, a whitespace-only option and live updates.
 
-It is a fork of [Empty File Highlighter](https://marketplace.visualstudio.com/items?itemName=TeodorDaraktchiev.empty-file-highlighter) by Teodor Daraktchiev, adding folder marks, a whitespace-only option and live updates. The settings are the same (`emptyFiles.`); disable Empty File Highlighter, so empty files don't get two badges.
+## Coming from Empty File Highlighter
 
-## ⚡ Key Features
+- The settings keep their names (`emptyFiles.`), so your choices carry over.
+- Disable or uninstall Empty File Highlighter, so empty files don't get two badges.
 
-* **Instant Visual Indicator** — Places a clear status badge next to any file with a size of 0 Bytes.
-* **Folder Marks** — A folder holding empty files, at any depth, shows `∋` ("contains"), even while collapsed; its tooltip gives the count.
-* **Leaves Colours Alone** — Badges only: Git's colours (and any other extension's) stay as they are, and an empty file never looks git-ignored.
-* **Native Integration** — Works seamlessly with your existing VS Code themes and file system.
-* **Bypasses Git Overrides** — Designed to stay visible even when new or untracked files turn green from Git.
+## Features
 
-## ⚙️ How to Customize
+- A file of 0 bytes shows a badge, `∅` unless another is chosen. Its tooltip says the file is empty.
+- A folder holding empty files, at any depth, shows `∋` ("contains"), even while collapsed. Its tooltip gives the count.
+- Files that only look empty can be marked too: a single empty line, spaces, tabs, a byte order mark. Their tooltip says the file holds only whitespace and gives its size.
+- Badges update as files are created, changed or deleted, with no reload.
+- Badges carry no colour of their own, so Git's colours, and any other extension's, stay as they are: a new or untracked empty file keeps Git's green beside its badge, and an empty file never looks git-ignored.
 
-You can choose your favorite icon style directly from the VS Code Settings interface:
+## Extension Settings
 
-1. Open Settings (`Ctrl + ,`)
-2. Search for `empty file highlight`
-3. Select your preferred icon from the dropdown:
-   * `∅` (Empty set - default)
-   * `0B` (Zero Bytes text)
-   * `0b` (Zero Bytes lowercase text)
-   * `◎` (Bullseye circle)
-   * `🔹` (Blue diamond badge)
+Open the Settings editor (`Ctrl+,`, or `Cmd+,` on macOS) and search for `emptyFiles`.
 
-To also mark files that only *look* empty (a single empty line, spaces, tabs, a byte order mark), turn on **Whitespace Only** (`emptyFiles.whitespaceOnly`). Their tooltip says "holds only whitespace" and gives the size. Files over 64 KiB are not read for this check.
+- `emptyFiles.badgeStyle`: the badge on an empty file: `∅` (empty set, the default), `0B` (zero bytes), `0b` (zero bytes, lowercase), `◎` (bullseye) or `🔹` (blue diamond).
+- `emptyFiles.folders`: marks the folders that hold empty files with `∋`; on by default. It counts what the Explorer shows and is worth searching: paths in `files.exclude` and `search.exclude`, such as `node_modules`, are skipped. The workspace is scanned once at startup and kept up to date as files change; the Output panel's Empty File Highlighter Plus channel tells how long each scan took. On a very large workspace, turn it off if the scan is slow.
+- `emptyFiles.whitespaceOnly`: also marks the files that hold only whitespace; off by default. Files over 64 KiB are not read for this check.
 
-Folder marks (**Folders**, `emptyFiles.folders`, on by default) count what the Explorer shows and is worth searching: paths in `files.exclude` and `search.exclude` (such as `node_modules`) are skipped. The workspace is scanned once at startup and kept up to date as files change. **Output → Empty File Highlighter Plus** tells how long each scan took; on a very large workspace, turn the option off if the scan is slow.
+## Requirements
 
-## 📦 Requirements
+- VS Code 1.80.0 or later.
+- Works in untrusted workspaces (Restricted Mode), remote ones (WSL) and virtual ones (GitHub Repositories).
 
-* Visual Studio Code v1.80.0 or newer
-* Works in untrusted (Restricted Mode), remote (WSL) and virtual (GitHub Repositories) workspaces
+## Known Issues
 
-## 🐛 Known Issues
+- A folder that also holds Git changes or problems (errors, warnings) below it shows VS Code's own faded dot, "Contains emphasized items", in place of `∋`: VS Code replaces every badge of such a folder with it. The empty files inside still show their own badge.
 
-* A folder that also holds Git changes or problems (errors, warnings) below it shows VS Code's own faded dot, "Contains emphasized items", instead of `∋`: VS Code replaces every badge of such a folder with it. The empty files inside still show their own badge.
+Found another? Report it in the [issues](https://github.com/caaat1/vscode--empty-file-highlighter/issues).
 
-Counting on you for the unknowns!
+## Release Notes
+
+See [changelog.md](changelog.md).
