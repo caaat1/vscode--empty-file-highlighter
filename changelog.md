@@ -2,6 +2,12 @@
 
 All notable changes to Empty File Highlighter. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.0.5] - 2026-12-23
+
+### Changed
+
+- The icon is 256 px, for Retina screens, instead of 128 px. It looks the same: `∅` in Segoe UI Symbol, weighted and placed as before, on the same tile.
+
 ## [0.0.4] - 2026-11-14
 
 ### Added
