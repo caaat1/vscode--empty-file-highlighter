@@ -37,11 +37,11 @@
 					"type": "boolean"
 				}
 			},
-			"title": "Empty File Highlighter"
+			"title": "Empty File Highlighter Plus"
 		}
 	},
-	"description": "Marks empty files, and the folders holding them, in the Explorer",
-	"displayName": "Empty File Highlighter",
+	"description": "Marks empty files, and the folders holding them, in the Explorer. A fork of Empty File Highlighter.",
+	"displayName": "Empty File Highlighter Plus",
 	"engines": {
 		"vscode": "^1.80.0"
 	},
@@ -54,8 +54,8 @@
 	],
 	"license": "MIT",
 	"main": "./extension.js",
-	"name": "empty-file-highlighter",
-	"publisher": "TeodorDaraktchiev",
+	"name": "empty-file-highlighter-plus",
+	"publisher": "fibber",
 	"repository": {
 		"type": "git",
 		"url": "https://github.com/caaat1/vscode--empty-file-highlighter.git"
@@ -63,5 +63,5 @@
 	"scripts": {
 		"test": "node --test --test-timeout=10000 \"*.test.js\""
 	},
-	"version": "0.0.5"
+	"version": "0.1.0"
 }

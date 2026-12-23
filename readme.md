@@ -1,6 +1,8 @@
-# Empty File Highlighter 🚀
+# Empty File Highlighter Plus 🚀
 
 Easily identify empty files directly inside Visual Studio Code’s Explorer view — without opening them or using the terminal. Perfect for keeping large workspaces clean and spotting configuration files that were left blank by mistake!
+
+It is a fork of [Empty File Highlighter](https://marketplace.visualstudio.com/items?itemName=TeodorDaraktchiev.empty-file-highlighter) by Teodor Daraktchiev, adding folder marks, a whitespace-only option and live updates. The settings are the same (`emptyFiles.`); disable Empty File Highlighter, so empty files don't get two badges.
 
 ## ⚡ Key Features
 
@@ -25,7 +27,7 @@ You can choose your favorite icon style directly from the VS Code Settings inter
 
 To also mark files that only *look* empty (a single empty line, spaces, tabs, a byte order mark), turn on **Whitespace Only** (`emptyFiles.whitespaceOnly`). Their tooltip says "holds only whitespace" and gives the size. Files over 64 KiB are not read for this check.
 
-Folder marks (**Folders**, `emptyFiles.folders`, on by default) count what the Explorer shows and is worth searching: paths in `files.exclude` and `search.exclude` (such as `node_modules`) are skipped. The workspace is scanned once at startup and kept up to date as files change. **Output → Empty File Highlighter** tells how long each scan took; on a very large workspace, turn the option off if the scan is slow.
+Folder marks (**Folders**, `emptyFiles.folders`, on by default) count what the Explorer shows and is worth searching: paths in `files.exclude` and `search.exclude` (such as `node_modules`) are skipped. The workspace is scanned once at startup and kept up to date as files change. **Output → Empty File Highlighter Plus** tells how long each scan took; on a very large workspace, turn the option off if the scan is slow.
 
 ## 📦 Requirements
 
