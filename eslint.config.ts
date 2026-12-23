@@ -1,0 +1,107 @@
+import type { Linter } from 'eslint'
+import {
+  type Project,
+  buildLayerList,
+  buildProject,
+  extendRuleEntry,
+  fileCode,
+  pluginNNamespace,
+  pluginTypescriptEslintFile,
+  pluginTypescriptEslintLayer,
+} from '@fibber/eslint-config-taut'
+
+import packageJson from './package.json' with { type: 'json' }
+
+const ruleReadonly = '@typescript-eslint/prefer-readonly-parameter-types'
+const readonlyRecord = pluginTypescriptEslintLayer.decision.find(
+  (decision) => decision.rule === ruleReadonly
+)
+if (readonlyRecord?.kind !== 'relaxation') {
+  throw new Error(`${ruleReadonly}: no relaxation in the TypeScript layer`)
+}
+const vscodeTypeMutable = ['ExtensionContext']
+
+const shownTextMessage = 'Shown text belongs in src/message.ts'
+
+const shownTextMessageMethod = 'show(?:Error|Information|Warning)Message'
+
+const shownTextOutputMethod =
+  'appendLine|createOutputChannel|debug|error|info|trace|warn'
+
+const shownTextValue =
+  ':matches(BinaryExpression[operator="+"], Literal, TemplateLiteral)'
+
+function selectShownTextCall(method: string): string {
+  return `CallExpression[callee.property.name=/^(?:${method})$/]`
+}
+
+function selectShownTextArgument(method: string): string {
+  return `${selectShownTextCall(method)} > ${shownTextValue}`
+}
+
+function selectShownTextOption(method: string, key: string): string {
+  const property = `Property[key.name=/^(?:${key})$/]`
+  return `${selectShownTextCall(method)} ${property} > ${shownTextValue}`
+}
+
+const shownTextSelectorList = [
+  selectShownTextArgument(shownTextOutputMethod),
+  selectShownTextArgument(shownTextMessageMethod),
+  selectShownTextOption(shownTextMessageMethod, 'detail'),
+  selectShownTextOption(
+    'showInputBox|showQuickPick',
+    'placeHolder|prompt|title'
+  ),
+  `NewExpression[callee.name="FileDecoration"] > ${shownTextValue}`,
+]
+
+const taut: Project = buildProject({
+  decision: [
+    {
+      decided: '2026-12-23',
+      files: [...fileCode],
+      kind: 'policy',
+      options: shownTextSelectorList.map((selector) => ({
+        message: shownTextMessage,
+        selector,
+      })),
+      reason:
+        'the text a person reads stays in one module, ' +
+        'where its wording is reviewed as a whole (user, 2026-12-23)',
+      rule: 'no-restricted-syntax',
+    },
+    {
+      decided: '2026-12-23',
+      entry: extendRuleEntry(readonlyRecord.entry, {
+        allow: [
+          { from: 'package', name: vscodeTypeMutable, package: 'vscode' },
+        ],
+      }),
+      files: [...pluginTypescriptEslintFile],
+      kind: 'relaxation',
+      lesson: 'readonly can reach only as deep as the types the code owns',
+      reason:
+        'VS Code hands the extension its own types, which are mutable and ' +
+        'cannot be wrapped; each one the extension takes is named here',
+      rule: ruleReadonly,
+    },
+  ],
+  layer: buildLayerList({ engines: packageJson.engines.node }),
+})
+
+const config: Linter.Config[] = [
+  {
+    ignores: ['out/', 'vsix/'],
+  },
+  ...taut.config,
+  {
+    name: 'project/environment/vscode',
+    settings: {
+      'import-x/core-modules': ['vscode'],
+      [pluginNNamespace]: { allowModules: ['vscode'] },
+    },
+  },
+]
+
+export { taut }
+export default config
