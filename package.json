@@ -63,5 +63,5 @@
 	"scripts": {
 		"test": "node --test --test-timeout=10000 \"*.test.js\""
 	},
-	"version": "0.1.0"
+	"version": "0.1.1"
 }
