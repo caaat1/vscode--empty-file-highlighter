@@ -2,6 +2,20 @@
 
 All notable changes to Empty File Highlighter Plus, and to Empty File Highlighter before it. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.0] - 2026-12-24
+
+### Changed
+
+- Needs VS Code 1.101 or later (it was 1.80).
+- The Marketplace names KGolov as the author, with Teodor Daraktchiev among the contributors.
+- Rewritten in TypeScript and shipped as one bundled file. The settings and badges stay as they were.
+
+### Fixed
+
+- A `files.exclude` or `search.exclude` pattern with many wildcards, such as `*a*a*a*a*a*b`, could freeze the extension and others running beside it, even from the settings of an untrusted folder. Patterns now match in a short time, however they are written.
+- A reversed range in a pattern, such as `[z-a]`, stopped the folder scan, so no folder was marked. It now matches nothing.
+- A set holding a bracket, such as `[][a-c]`, matched nothing. It now matches the characters it lists.
+
 ## [0.1.1] - 2026-12-23
 
 ### Changed
@@ -50,6 +64,10 @@ All notable changes to Empty File Highlighter Plus, and to Empty File Highlighte
 
 - The marketplace release by the original author, Teodor Daraktchiev, that these versions build on: a badge on 0-byte files, in one of five styles.
 
+[0.2.0]: https://github.com/caaat1/vscode--empty-file-highlighter/pull/8
+[0.1.1]: https://github.com/caaat1/vscode--empty-file-highlighter/pull/6
+[0.1.0]: https://github.com/caaat1/vscode--empty-file-highlighter/pull/5
+[0.0.5]: https://github.com/caaat1/vscode--empty-file-highlighter/pull/4
 [0.0.4]: https://github.com/caaat1/vscode--empty-file-highlighter/pull/3
 [0.0.3]: https://github.com/caaat1/vscode--empty-file-highlighter/pull/2
 [0.0.2]: https://marketplace.visualstudio.com/items?itemName=TeodorDaraktchiev.empty-file-highlighter
