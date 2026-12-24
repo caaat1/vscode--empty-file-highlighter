@@ -138,6 +138,20 @@ const taut: Project = buildProject({
         'doubled within one version (user, 2026-12-24)',
       rule: 'markdown/no-duplicate-headings',
     },
+    {
+      decided: '2026-12-24',
+      entry: 'off',
+      files: ['test/fake/vscode.ts'],
+      kind: 'relaxation',
+      lesson:
+        'a file standing in for a whole module has to export ' +
+        'all that the module does',
+      reason:
+        'the tests resolve the one module vscode to this file, whose only ' +
+        'job is to gather the parts of the fake; it never reaches the ' +
+        'extension (user, 2026-12-24)',
+      rule: 'import-x/avoid-barrel-files',
+    },
   ],
   layer: buildLayerList({ engines: packageJson.engines.node }),
 })
