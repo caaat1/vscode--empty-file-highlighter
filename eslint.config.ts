@@ -124,6 +124,20 @@ const taut: Project = buildProject({
         'one (user, 2026-12-24)',
       rule: 'unicorn/prefer-event-target',
     },
+    {
+      decided: '2026-12-24',
+      entry: ['error', { checkSiblingsOnly: true }],
+      files: ['changelog.md'],
+      kind: 'relaxation',
+      lesson:
+        'a format that repeats its section names under every entry needs ' +
+        'them unique within the entry, not across the file',
+      reason:
+        'Keep a Changelog gives every version its own Added, Changed and ' +
+        'Fixed sections; checking siblings only still catches a section ' +
+        'doubled within one version (user, 2026-12-24)',
+      rule: 'markdown/no-duplicate-headings',
+    },
   ],
   layer: buildLayerList({ engines: packageJson.engines.node }),
 })
