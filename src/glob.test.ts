@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { globToRegExp } from './glob.ts'
+import { createGlobMatcher } from './glob.ts'
 
 type GlobVerdict = 'does not match' | 'matches'
 
@@ -14,7 +14,7 @@ async function check(
   await Promise.all(
     caseList.map(async ([glob, verdict, filePath]) => {
       await test(`${group}: ${glob} ${verdict} ${filePath}`, () => {
-        assert.equal(globToRegExp(glob).test(filePath), verdict === 'matches')
+        assert.equal(createGlobMatcher(glob)(filePath), verdict === 'matches')
       })
     })
   )
@@ -82,3 +82,24 @@ await check('a bracket or a reversed range inside a set', [
   ['[][a-c]', 'does not match', 'd'],
   ['[z-a]', 'does not match', 'm'],
 ])
+
+await check('a line break in a name is a character like any other', [
+  ['**/a', 'matches', 'x\ny/a'],
+])
+
+const hostileGlobList = [
+  `${'*a'.repeat(20)}b`,
+  `${'**/a/'.repeat(20)}b`,
+  `${'{a,a}'.repeat(40)}b`,
+] as const
+
+await Promise.all(
+  hostileGlobList.map(async (glob) => {
+    await test(`a hostile pattern ends soon: ${glob}`, () => {
+      const start = performance.now()
+      assert.equal(createGlobMatcher(glob)('a'.repeat(200)), false)
+      assert.equal(createGlobMatcher(glob)('a/'.repeat(100)), false)
+      assert.ok(performance.now() - start < 1000)
+    })
+  })
+)

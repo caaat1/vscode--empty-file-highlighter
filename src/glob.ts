@@ -1,43 +1,160 @@
-type GlobStep = Readonly<{ length: number; source: string }>
+type GlobMatcher = (filePath: string) => boolean
+
+type PositionSet = Readonly<ReadonlySet<number>>
+
+type CharacterTest = (character: string) => boolean
+
+type GlobPart = (filePath: string, startSet: PositionSet) => PositionSet
+
+type GlobStep = Readonly<{ length: number; part: GlobPart }>
 
 type GlobMark = Readonly<{ depth: number; index: number; mark: string }>
 
-type GlobConverter = (glob: string) => string
+type GlobReader = (glob: string) => GlobPart
 
 type GlobChoice = Readonly<{ choiceList: readonly string[]; length: number }>
 
-const regExpSpecial = /[$\(\)*+.?\[\\\]^\{\|\}]/gv
+type CharacterRange = Readonly<{ from: number; to: number }>
 
-const bracketSpecial = /[!#$%\u{26}\(\)*+,\-.\/:;<=>?@\[\\\]^`\{\|\}~]/gv
-
-const bracketPart = /(?<from>.)-(?<to>.)|(?<single>.)/gsv
+const bracketPart = /(?<from>.)(?:-(?<to>.))?/gsv
 
 const bracketOpen = '['
 
 const shortestBracketHead = '[x'
 
-function escapeBracketCharacter(character: string): string {
-  return character.replaceAll(bracketSpecial, String.raw`\$&`)
+function isAny(): boolean {
+  return true
 }
 
-function isReversedRange(from: string, to: string): boolean {
-  return (from.codePointAt(0) ?? 0) > (to.codePointAt(0) ?? 0)
+function isSeparator(character: string): boolean {
+  return character === '/'
 }
 
-function convertBracketBody(body: string): string {
+function isWithinSegment(character: string): boolean {
+  return character !== '/'
+}
+
+function advance(
+  filePath: string,
+  startSet: PositionSet,
+  isAccepted: CharacterTest
+): PositionSet {
+  const endSet = new Set<number>()
+  for (const position of startSet) {
+    const [character = ''] = filePath.slice(position)
+    if (character !== '' && isAccepted(character)) {
+      endSet.add(position + character.length)
+    }
+  }
+  return endSet
+}
+
+function extend(
+  filePath: string,
+  startSet: PositionSet,
+  isAccepted: CharacterTest
+): PositionSet {
+  const endSet = new Set(startSet)
+  let position = 0
+  for (const character of filePath) {
+    const isReached = endSet.has(position)
+    position += character.length
+    if (isReached && isAccepted(character)) {
+      endSet.add(position)
+    }
+  }
+  return endSet
+}
+
+function createCharacterPart(isAccepted: CharacterTest): GlobPart {
+  function matchCharacter(
+    filePath: string,
+    startSet: PositionSet
+  ): PositionSet {
+    return advance(filePath, startSet, isAccepted)
+  }
+  return matchCharacter
+}
+
+function matchSegmentRest(
+  filePath: string,
+  startSet: PositionSet
+): PositionSet {
+  return extend(filePath, startSet, isWithinSegment)
+}
+
+function matchAnything(filePath: string, startSet: PositionSet): PositionSet {
+  return extend(filePath, startSet, isAny)
+}
+
+function matchLeadingFolder(
+  filePath: string,
+  startSet: PositionSet
+): PositionSet {
+  const endSet = new Set(startSet)
+  let separator = filePath.indexOf('/', Math.min(...startSet))
+  while (separator !== -1) {
+    endSet.add(separator + 1)
+    separator = filePath.indexOf('/', separator + 1)
+  }
+  return endSet
+}
+
+function matchContent(filePath: string, startSet: PositionSet): PositionSet {
+  const insideSet = advance(filePath, startSet, isSeparator)
+  return new Set([...startSet, ...matchAnything(filePath, insideSet)])
+}
+
+function createSequencePart(partList: readonly GlobPart[]): GlobPart {
+  function matchSequence(filePath: string, startSet: PositionSet): PositionSet {
+    let reachedSet = startSet
+    for (const part of partList) {
+      if (reachedSet.size === 0) {
+        return reachedSet
+      }
+      reachedSet = part(filePath, reachedSet)
+    }
+    return reachedSet
+  }
+  return matchSequence
+}
+
+function createChoicePart(partList: readonly GlobPart[]): GlobPart {
+  function matchChoice(filePath: string, startSet: PositionSet): PositionSet {
+    return new Set(partList.flatMap((part) => [...part(filePath, startSet)]))
+  }
+  return matchChoice
+}
+
+function readCodePoint(character: string): number {
+  return character.codePointAt(0) ?? 0
+}
+
+function createRange(from: string, to: string): CharacterRange {
+  return { from: readCodePoint(from), to: readCodePoint(to) }
+}
+
+function readRangeList(body: string): readonly CharacterRange[] {
   return body
     .matchAll(bracketPart)
-    .map(({ groups: { from = '', single = '', to = '' } = {} }) => {
-      if (single !== '') {
-        return escapeBracketCharacter(single)
+    .map(({ groups: { from = '', to = '' } = {} }) => {
+      if (to === '') {
+        return createRange(from, from)
       }
-      if (isReversedRange(from, to)) {
-        return ''
-      }
-      return `${escapeBracketCharacter(from)}-${escapeBracketCharacter(to)}`
+      return createRange(from, to)
     })
     .toArray()
-    .join('')
+}
+
+function createRangeTest(body: string): CharacterTest {
+  const rangeList = readRangeList(body)
+  function isListed(character: string): boolean {
+    const codePoint = readCodePoint(character)
+    return rangeList.some(
+      ({ from, to }) => from <= codePoint && codePoint <= to
+    )
+  }
+  return isListed
 }
 
 function readMarkList(rest: string): readonly GlobMark[] {
@@ -73,17 +190,16 @@ function readChoice(rest: string): GlobChoice | undefined {
   return { choiceList, length: start }
 }
 
-function readBraceStep(
-  rest: string,
-  convert: GlobConverter
-): GlobStep | undefined {
+function readBraceStep(rest: string, read: GlobReader): GlobStep | undefined {
   const choice = readChoice(rest)
   if (choice === undefined) {
     return undefined
   }
   const { choiceList, length } = choice
-  const source = choiceList.map((each) => convert(each)).join('|')
-  return { length, source: `(?:${source})` }
+  return {
+    length,
+    part: createChoicePart(choiceList.map((each) => read(each))),
+  }
 }
 
 function readBracketStep(rest: string): GlobStep | undefined {
@@ -94,70 +210,76 @@ function readBracketStep(rest: string): GlobStep | undefined {
   const body = rest.slice(bracketOpen.length, close)
   const length = close + 1
   if (body.startsWith('!')) {
-    return { length, source: `[^${convertBracketBody(body.slice(1))}]` }
+    const isListed = createRangeTest(body.slice(1))
+    return {
+      length,
+      part: createCharacterPart((character) => !isListed(character)),
+    }
   }
-  return { length, source: `[${convertBracketBody(body)}]` }
+  return { length, part: createCharacterPart(createRangeTest(body)) }
 }
 
 function readStarStep(rest: string): GlobStep {
   if (rest.startsWith('**/')) {
-    return { length: '**/'.length, source: '(?:.*/)?' }
+    return { length: '**/'.length, part: matchLeadingFolder }
   }
   if (rest.startsWith('**')) {
-    return { length: '**'.length, source: '.*' }
+    return { length: '**'.length, part: matchAnything }
   }
-  return { length: 1, source: String.raw`[^\/]*` }
+  return { length: 1, part: matchSegmentRest }
 }
 
 function readLiteralStep(rest: string): GlobStep {
+  const [expected = ''] = rest
   return {
-    length: 1,
-    source: (rest.at(0) ?? '').replaceAll(regExpSpecial, String.raw`\$&`),
+    length: expected.length,
+    part: createCharacterPart((character) => character === expected),
   }
 }
 
 function readWildcardStep(rest: string): GlobStep | undefined {
   if (rest === '/**') {
-    return { length: rest.length, source: '(?:/.*)?' }
+    return { length: rest.length, part: matchContent }
   }
   if (rest.startsWith('*')) {
     return readStarStep(rest)
   }
   if (rest.startsWith('?')) {
-    return { length: 1, source: String.raw`[^\/]` }
+    return { length: 1, part: createCharacterPart(isWithinSegment) }
   }
   return undefined
 }
 
-function readGroupStep(
-  rest: string,
-  convert: GlobConverter
-): GlobStep | undefined {
+function readGroupStep(rest: string, read: GlobReader): GlobStep | undefined {
   if (rest.startsWith(bracketOpen)) {
     return readBracketStep(rest)
   }
   if (rest.startsWith('{')) {
-    return readBraceStep(rest, convert)
+    return readBraceStep(rest, read)
   }
   return undefined
 }
 
-function convertGlobToSource(glob: string): string {
-  let source = ''
+function readGlob(glob: string): GlobPart {
+  const partList: GlobPart[] = []
   let rest = glob
   while (rest !== '') {
-    const step =
+    const { length, part } =
       readWildcardStep(rest) ??
-      readGroupStep(rest, convertGlobToSource) ??
+      readGroupStep(rest, readGlob) ??
       readLiteralStep(rest)
-    source += step.source
-    rest = rest.slice(step.length)
+    partList.push(part)
+    rest = rest.slice(length)
   }
-  return source
+  return createSequencePart(partList)
 }
 
-function globToRegExp(glob: string): RegExp {
-  return new RegExp(`^${convertGlobToSource(glob)}$`, 'v')
+function createGlobMatcher(glob: string): GlobMatcher {
+  const part = readGlob(glob)
+  function isMatching(filePath: string): boolean {
+    return part(filePath, new Set([0])).has(filePath.length)
+  }
+  return isMatching
 }
 
-export { globToRegExp }
+export { type GlobMatcher, createGlobMatcher }

@@ -3,10 +3,8 @@ import { type FileStat, type FileType, Uri, workspace } from 'vscode'
 
 import { type Emptiness, isFileNotFound, readEmptiness } from './emptiness.ts'
 import { isFile, isFolder, isUnlinkedFolder } from './fileType.ts'
-import { globToRegExp } from './glob.ts'
+import { type GlobMatcher, createGlobMatcher } from './glob.ts'
 import { runLimited } from './runLimited.ts'
-
-type ExcludeMatcher = (relativePath: string) => boolean
 
 type FolderEntry = readonly [string, FileType]
 
@@ -24,17 +22,17 @@ function isNeverExcluded(): boolean {
   return false
 }
 
-function createExcludeMatcher(): ExcludeMatcher {
-  const patternList = excludeSectionList.flatMap((section) => {
+function createExcludeMatcher(): GlobMatcher {
+  const matcherList = excludeSectionList.flatMap((section) => {
     const excludeMap = workspace
       .getConfiguration(section)
       .get<Readonly<Record<string, unknown>>>('exclude', {})
     return Object.entries(excludeMap)
       .filter(([, value]) => value === true)
-      .map(([glob]) => globToRegExp(glob))
+      .map(([glob]) => createGlobMatcher(glob))
   })
   function isExcluded(relativePath: string): boolean {
-    return patternList.some((pattern) => pattern.test(relativePath))
+    return matcherList.some((matches) => matches(relativePath))
   }
   return isExcluded
 }
@@ -95,7 +93,7 @@ class EmptyFileIndex {
 
   #generation = 0
 
-  #isExcluded: ExcludeMatcher = isNeverExcluded
+  #isExcluded: GlobMatcher = isNeverExcluded
 
   #isWhitespaceCounted = false
 
