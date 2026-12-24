@@ -152,6 +152,24 @@ const taut: Project = buildProject({
         'extension (user, 2026-12-24)',
       rule: 'import-x/avoid-barrel-files',
     },
+    {
+      decided: '2026-12-24',
+      entry: [
+        'error',
+        { allowExperimental: false, ignores: ['module.registerHooks'] },
+      ],
+      files: ['test/setup/register.ts'],
+      kind: 'relaxation',
+      lesson:
+        'experimental has degrees: a call that Node calls a release ' +
+        'candidate elsewhere is a smaller risk than its label here says',
+      reason:
+        'the module vscode exists only inside VS Code, so the tests resolve ' +
+        'it to their fake through this hook, experimental in Node 22 and a ' +
+        'release candidate in Node 24; only the tests use it ' +
+        '(user, 2026-12-24)',
+      rule: 'n/no-unsupported-features/node-builtins',
+    },
   ],
   layer: buildLayerList({ engines: packageJson.engines.node }),
 })
