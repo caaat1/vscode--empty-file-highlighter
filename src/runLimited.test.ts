@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { setImmediate } from 'node:timers/promises'
+import { setImmediate as waitForNextTurn } from 'node:timers/promises'
 
 import { runLimited } from './runLimited.ts'
 
@@ -19,7 +19,7 @@ async function record(limit: number): Promise<RunRecord> {
     startedList.push(item)
     runningCount += 1
     maxRunningCount = Math.max(maxRunningCount, runningCount)
-    await setImmediate()
+    await waitForNextTurn()
     runningCount -= 1
   })
   return { maxRunningCount, startedList }
@@ -56,6 +56,6 @@ await test('run limited: a failing task rejects and frees its place', async () =
     }),
     { message: 'first' }
   )
-  await setImmediate()
+  await waitForNextTurn()
   assert.deepEqual(finishedList, itemList.slice(1))
 })
