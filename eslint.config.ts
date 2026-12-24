@@ -109,6 +109,21 @@ const taut: Project = buildProject({
         'until Node 23.1 yet working on the Node 22.15.1 of VS Code 1.101',
       rule: 'n/no-unsupported-features/node-builtins',
     },
+    {
+      decided: '2026-12-24',
+      entry: 'off',
+      files: ['src/extension.ts'],
+      kind: 'relaxation',
+      lesson:
+        'a rule that matches a name alone also reports ' +
+        'an unrelated class of the same name',
+      reason:
+        'the EventEmitter here is the one of VS Code, whose events ' +
+        'EventTarget cannot give; the rule matches the name, exempts only ' +
+        'a fixed list of packages without vscode, and has no option to add ' +
+        'one (user, 2026-12-24)',
+      rule: 'unicorn/prefer-event-target',
+    },
   ],
   layer: buildLayerList({ engines: packageJson.engines.node }),
 })
