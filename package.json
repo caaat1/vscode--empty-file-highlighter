@@ -67,7 +67,8 @@
     "changelog.md",
     "icon.png",
     "license",
-    "out/extension.cjs"
+    "out/extension.cjs",
+    "readme.md"
   ],
   "icon": "icon.png",
   "keywords": [

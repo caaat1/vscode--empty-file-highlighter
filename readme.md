@@ -25,7 +25,7 @@ Open the Settings editor (`Ctrl+,`, or `Cmd+,` on macOS) and search for `emptyFi
 
 ## Requirements
 
-- VS Code 1.80.0 or later.
+- VS Code 1.101.0 or later.
 - Works in untrusted workspaces (Restricted Mode), remote ones (WSL) and virtual ones (GitHub Repositories).
 
 ## Known Issues
