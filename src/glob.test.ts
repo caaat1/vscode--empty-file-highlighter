@@ -1,88 +1,76 @@
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import { test } from 'node:test'
 
 import { globToRegExp } from './glob.ts'
 
-type GlobCase = readonly [string, string, boolean]
+type GlobVerdict = 'does not match' | 'matches'
 
-function check(caseList: readonly GlobCase[]): void {
-  for (const [glob, filePath, matches] of caseList) {
-    const verb = matches ? 'matches' : 'does not match'
-    it(`${glob} ${verb} ${filePath}`, () => {
-      assert.equal(globToRegExp(glob).test(filePath), matches)
+type GlobCase = readonly [string, GlobVerdict, string]
+
+async function check(
+  group: string,
+  caseList: readonly GlobCase[]
+): Promise<undefined> {
+  await Promise.all(
+    caseList.map(async ([glob, verdict, filePath]) => {
+      await test(`${group}: ${glob} ${verdict} ${filePath}`, () => {
+        assert.equal(globToRegExp(glob).test(filePath), verdict === 'matches')
+      })
     })
-  }
+  )
 }
 
-describe('globToRegExp', () => {
-  describe("VS Code's default excludes", () => {
-    check([
-      ['**/.git', '.git', true],
-      ['**/.git', 'a/b/.git', true],
-      ['**/.git', '.github', false],
-      ['**/node_modules', 'node_modules', true],
-      ['**/node_modules', 'pkg/node_modules', true],
-      ['**/node_modules', 'node_modules/x', false],
-      ['**/*.code-search', 'a/b.code-search', true],
-      ['**/.DS_Store', 'x/.DS_Store', true],
-    ])
-  })
+await check("VS Code's default excludes", [
+  ['**/.git', 'matches', '.git'],
+  ['**/.git', 'matches', 'a/b/.git'],
+  ['**/.git', 'does not match', '.github'],
+  ['**/node_modules', 'matches', 'node_modules'],
+  ['**/node_modules', 'matches', 'pkg/node_modules'],
+  ['**/node_modules', 'does not match', 'node_modules/x'],
+  ['**/*.code-search', 'matches', 'a/b.code-search'],
+  ['**/.DS_Store', 'matches', 'x/.DS_Store'],
+])
 
-  describe('`*` stays within one segment', () => {
-    check([
-      ['*.log', 'a.log', true],
-      ['*.log', 'dir/a.log', false],
-      ['build', 'build', true],
-      ['build', 'src/build', false],
-    ])
-  })
+await check('`*` stays within one segment', [
+  ['*.log', 'matches', 'a.log'],
+  ['*.log', 'does not match', 'dir/a.log'],
+  ['build', 'matches', 'build'],
+  ['build', 'does not match', 'src/build'],
+])
 
-  describe('`**` spans segments', () => {
-    check([
-      ['a/**/b', 'a/b', true],
-      ['a/**/b', 'a/x/y/b', true],
-      ['a/**/b', 'a/xb', false],
-      ['out/**', 'out', true],
-      ['out/**', 'out/a/b', true],
-      ['out/**', 'outer', false],
-    ])
-  })
+await check('`**` spans segments', [
+  ['a/**/b', 'matches', 'a/b'],
+  ['a/**/b', 'matches', 'a/x/y/b'],
+  ['a/**/b', 'does not match', 'a/xb'],
+  ['out/**', 'matches', 'out'],
+  ['out/**', 'matches', 'out/a/b'],
+  ['out/**', 'does not match', 'outer'],
+])
 
-  describe('`?` is one character of a segment', () => {
-    check([
-      ['file?.txt', 'file1.txt', true],
-      ['file?.txt', 'file/.txt', false],
-    ])
-  })
+await check('`?` is one character of a segment', [
+  ['file?.txt', 'matches', 'file1.txt'],
+  ['file?.txt', 'does not match', 'file/.txt'],
+])
 
-  describe('braces, nested too', () => {
-    check([
-      ['**/*.{js,ts}', 'a/b.ts', true],
-      ['**/*.{js,ts}', 'a/b.css', false],
-      ['{a,{b,c}}/x', 'c/x', true],
-      ['{a,{b,c}}/x', 'd/x', false],
-    ])
-  })
+await check('braces, nested too', [
+  ['**/*.{js,ts}', 'matches', 'a/b.ts'],
+  ['**/*.{js,ts}', 'does not match', 'a/b.css'],
+  ['{a,{b,c}}/x', 'matches', 'c/x'],
+  ['{a,{b,c}}/x', 'does not match', 'd/x'],
+])
 
-  describe('character sets', () => {
-    check([
-      ['[abc].txt', 'b.txt', true],
-      ['[!abc].txt', 'b.txt', false],
-      ['[!abc].txt', 'd.txt', true],
-      ['[a-c]x', 'bx', true],
-    ])
-  })
+await check('character sets', [
+  ['[abc].txt', 'matches', 'b.txt'],
+  ['[!abc].txt', 'does not match', 'b.txt'],
+  ['[!abc].txt', 'matches', 'd.txt'],
+  ['[a-c]x', 'matches', 'bx'],
+])
 
-  describe('everything else is literal', () => {
-    check([
-      ['a+b(1).txt', 'a+b(1).txt', true],
-      ['a.b', 'axb', false],
-      ['a{b', 'a{b', true],
-      ['a[b', 'a[b', true],
-    ])
-  })
+await check('everything else is literal', [
+  ['a+b(1).txt', 'matches', 'a+b(1).txt'],
+  ['a.b', 'does not match', 'axb'],
+  ['a{b', 'matches', 'a{b'],
+  ['a[b', 'matches', 'a[b'],
+])
 
-  describe('case matters', () => {
-    check([['**/Thumbs.db', 'thumbs.db', false]])
-  })
-})
+await check('case matters', [['**/Thumbs.db', 'does not match', 'thumbs.db']])

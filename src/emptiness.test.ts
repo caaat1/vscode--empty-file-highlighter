@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { beforeEach, describe, it } from 'node:test'
+import { beforeEach, test } from 'node:test'
 import { Uri } from 'vscode'
 
 import manifest from '../package.json' with { type: 'json' }
@@ -57,52 +57,52 @@ const contentCaseList: readonly EmptinessCase[] = [
   ['a zero-width space, which is no whitespace', zeroWidthSpace],
 ]
 
-describe('readEmptiness', () => {
-  beforeEach(() => {
-    fake.reset()
-  })
+beforeEach(() => {
+  fake.reset()
+})
 
-  it('counts a 0-byte file as empty without reading it, whitespace on or off', async () => {
-    assert.equal(await readEmptinessOf('', false), 'empty')
-    assert.equal(await readEmptinessOf('', true), 'empty')
-    assert.equal(fake.countMap.readFile, 0)
-  })
+await test('counts a 0-byte file as empty without reading it, whitespace on or off', async () => {
+  assert.equal(await readEmptinessOf('', false), 'empty')
+  assert.equal(await readEmptinessOf('', true), 'empty')
+  assert.equal(fake.countMap.readFile, 0)
+})
 
-  describe('with whitespaceOnly', () => {
-    for (const [label, content] of whitespaceCaseList) {
-      it(`counts ${label} as whitespace`, async () => {
-        assert.equal(await readEmptinessOf(content, true), 'whitespace')
-      })
-    }
-
-    for (const [label, content] of contentCaseList) {
-      it(`does not count ${label}`, async () => {
-        assert.equal(await readEmptinessOf(content, true), undefined)
-      })
-    }
-
-    it('does not read, nor count, a file over the size limit', async () => {
-      const content = ' '.repeat(whitespaceScanMaxByteCount + 1)
-      assert.equal(await readEmptinessOf(content, true), undefined)
-      assert.equal(fake.countMap.readFile, 0)
+await Promise.all(
+  whitespaceCaseList.map(async ([label, content]) => {
+    await test(`with whitespaceOnly: counts ${label} as whitespace`, async () => {
+      assert.equal(await readEmptinessOf(content, true), 'whitespace')
     })
   })
+)
 
-  it('without whitespaceOnly, does not read, nor count, whitespace', async () => {
-    assert.equal(await readEmptinessOf('\n', false), undefined)
-    assert.equal(fake.countMap.readFile, 0)
+await Promise.all(
+  contentCaseList.map(async ([label, content]) => {
+    await test(`with whitespaceOnly: does not count ${label}`, async () => {
+      assert.equal(await readEmptinessOf(content, true), undefined)
+    })
   })
+)
 
-  it('has the size limit that the setting and the readme name', async () => {
-    const limit = ` ${String(whitespaceScanMaxByteCount / 1024)} KiB`
-    const description =
-      manifest.contributes.configuration.properties['emptyFiles.whitespaceOnly']
-        .markdownDescription
-    assert.ok(description.includes(limit), description)
-    const readme = await readFile(
-      new URL('../readme.md', import.meta.url),
-      'utf8'
-    )
-    assert.ok(readme.includes(limit))
-  })
+await test('with whitespaceOnly: does not read, nor count, a file over the size limit', async () => {
+  const content = ' '.repeat(whitespaceScanMaxByteCount + 1)
+  assert.equal(await readEmptinessOf(content, true), undefined)
+  assert.equal(fake.countMap.readFile, 0)
+})
+
+await test('without whitespaceOnly, does not read, nor count, whitespace', async () => {
+  assert.equal(await readEmptinessOf('\n', false), undefined)
+  assert.equal(fake.countMap.readFile, 0)
+})
+
+await test('has the size limit that the setting and the readme name', async () => {
+  const limit = ` ${String(whitespaceScanMaxByteCount / 1024)} KiB`
+  const description =
+    manifest.contributes.configuration.properties['emptyFiles.whitespaceOnly']
+      .markdownDescription
+  assert.ok(description.includes(limit), description)
+  const readme = await readFile(
+    new URL('../readme.md', import.meta.url),
+    'utf8'
+  )
+  assert.ok(readme.includes(limit))
 })

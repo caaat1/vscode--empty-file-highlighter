@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { beforeEach, describe, it } from 'node:test'
+import { beforeEach, test } from 'node:test'
 
 import manifest from '../package.json' with { type: 'json' }
 import { fake } from '../test/fake/vscode.ts'
@@ -31,28 +31,30 @@ const caseList = [
   ],
 ] as const
 
-for (const [read, key, fallback] of caseList) {
-  describe(read.name, () => {
-    beforeEach(() => {
-      fake.reset()
-    })
+beforeEach(() => {
+  fake.reset()
+})
 
-    it('follows a boolean', () => {
+await Promise.all(
+  caseList.map(async ([read, key, fallback]) => {
+    await test(`${read.name}: follows a boolean`, () => {
       fake.set({ [key]: true })
       assert.equal(read(), true)
       fake.set({ [key]: false })
       assert.equal(read(), false)
     })
 
-    it(`falls back to the manifest's default (${String(fallback)}) when unset`, () => {
+    await test(`${read.name}: falls back to the manifest's default (${String(fallback)}) when unset`, () => {
       assert.equal(read(), fallback)
     })
 
-    for (const value of notBooleanList) {
-      it(`falls back to the default when set to ${JSON.stringify(value)}`, () => {
-        fake.set({ [key]: value })
-        assert.equal(read(), fallback)
+    await Promise.all(
+      notBooleanList.map(async (value) => {
+        await test(`${read.name}: falls back to the default when set to ${JSON.stringify(value)}`, () => {
+          fake.set({ [key]: value })
+          assert.equal(read(), fallback)
+        })
       })
-    }
+    )
   })
-}
+)
