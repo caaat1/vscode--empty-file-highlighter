@@ -170,6 +170,30 @@ const taut: Project = buildProject({
         '(user, 2026-12-24)',
       rule: 'n/no-unsupported-features/node-builtins',
     },
+    {
+      decided: '2026-12-24',
+      entry: [
+        'error',
+        {
+          bundledDependencies: false,
+          devDependencies: true,
+          includeInternal: true,
+          includeTypes: true,
+          optionalDependencies: false,
+          peerDependencies: true,
+        },
+      ],
+      files: ['tool/vsix/write/script.ts'],
+      kind: 'relaxation',
+      lesson:
+        'a dependency rule asks who will run the file; ' +
+        'for the packager that is the developer',
+      reason:
+        'the VSIX writer runs only where the extension is developed, so its ' +
+        'devDependencies are installed, and the files list keeps it out of ' +
+        'the VSIX (user, 2026-12-24)',
+      rule: 'import-x/no-extraneous-dependencies',
+    },
   ],
   layer: buildLayerList({ engines: packageJson.engines.node }),
 })
