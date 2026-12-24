@@ -85,6 +85,30 @@ const taut: Project = buildProject({
         'cannot be wrapped; each one the extension takes is named here',
       rule: ruleReadonly,
     },
+    {
+      decided: '2026-12-24',
+      entry: [
+        'error',
+        {
+          allowExperimental: false,
+          ignores: [
+            'test.mock.timers',
+            'test.mock.timers.enable',
+            'test.mock.timers.reset',
+            'test.mock.timers.tick',
+          ],
+        },
+      ],
+      files: ['src/extension.test.ts'],
+      kind: 'relaxation',
+      lesson:
+        'an exception can name the calls it allows ' +
+        'and keep the rule for all others',
+      reason:
+        'the tests skip the batch delay with the mocked timers, experimental ' +
+        'until Node 23.1 yet working on the Node 22.15.1 of VS Code 1.101',
+      rule: 'n/no-unsupported-features/node-builtins',
+    },
   ],
   layer: buildLayerList({ engines: packageJson.engines.node }),
 })
