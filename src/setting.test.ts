@@ -6,17 +6,21 @@ import { fake } from '../test/fake/vscode.ts'
 
 import { isFolderMarkOn, isWhitespaceOnlyOn } from './setting.ts'
 
-const declared = manifest.contributes.configuration.properties
+const { contributes } = manifest
 
-const notBooleanList: readonly unknown[] = [
-  'off',
-  'on',
-  'true',
-  'false',
-  1,
-  0,
-  null,
-]
+const {
+  configuration: { properties: declared },
+} = contributes
+
+const notBooleanTextList = [
+  '"off"',
+  '"on"',
+  '"true"',
+  '"false"',
+  '1',
+  '0',
+  'null',
+] as const
 
 const caseList = [
   [
@@ -49,8 +53,9 @@ await Promise.all(
     })
 
     await Promise.all(
-      notBooleanList.map(async (value) => {
-        await test(`${read.name}: falls back to the default when set to ${JSON.stringify(value)}`, () => {
+      notBooleanTextList.map(async (text) => {
+        await test(`${read.name}: falls back to the default when set to ${text}`, () => {
+          const value: unknown = JSON.parse(text)
           fake.set({ [key]: value })
           assert.equal(read(), fallback)
         })

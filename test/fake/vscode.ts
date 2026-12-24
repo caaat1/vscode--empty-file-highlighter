@@ -26,18 +26,20 @@ type FakeConfigChangeEvent = Readonly<{
   affectsConfiguration: (section: string) => boolean
 }>
 
-type FakeOutputLine = Readonly<{ level: string; value: unknown }>
+type FakeOutputValue = Error | string
+
+type FakeOutputLine = Readonly<{ level: string; value: FakeOutputValue }>
 
 type FakeOutputChannel = Readonly<{
-  debug: (value: unknown) => void
+  debug: (value: FakeOutputValue) => void
   dispose: () => void
-  error: (value: unknown) => void
-  info: (value: unknown) => void
+  error: (value: FakeOutputValue) => void
+  info: (value: FakeOutputValue) => void
   lineList: FakeOutputLine[]
   name: string
   option: unknown
-  trace: (value: unknown) => void
-  warn: (value: unknown) => void
+  trace: (value: FakeOutputValue) => void
+  warn: (value: FakeOutputValue) => void
 }>
 
 type FakeWatcherKind = 'change' | 'create' | 'delete'
@@ -290,7 +292,7 @@ function createOutputChannel(name: string, option: unknown): FakeOutputChannel {
   const lineList: FakeOutputLine[] = []
   const write =
     (level: (typeof outputLevelList)[number]) =>
-    (value: unknown): void => {
+    (value: FakeOutputValue): void => {
       lineList.push({ level, value })
     }
   const channel: FakeOutputChannel = {

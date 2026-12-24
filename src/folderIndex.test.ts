@@ -8,18 +8,24 @@ import { EmptyFileIndex, scanConcurrency } from './folderIndex.ts'
 
 const manyFileCount = 10 * scanConcurrency
 
+const standardFileList = [
+  ['/ws/a.txt', ''],
+  ['/ws/full.txt', 'text'],
+  ['/ws/src/deep/e1.txt', ''],
+  ['/ws/src/deep/e2.txt', ''],
+  ['/ws/src/blank.txt', '\n'],
+  ['/ws/node_modules/pkg/empty.js', ''],
+  ['/ws/.git/HEAD', ''],
+  ['/ws/clean/x.txt', 'text'],
+  ['/ws/when/e.txt', ''],
+  ['/ws/linked/e.txt', ''],
+] as const
+
 function addStandardWorkspace(): void {
-  fake.addFile('/ws/a.txt')
-  fake.addFile('/ws/full.txt', 'text')
-  fake.addFile('/ws/src/deep/e1.txt')
-  fake.addFile('/ws/src/deep/e2.txt')
-  fake.addFile('/ws/src/blank.txt', '\n')
-  fake.addFile('/ws/node_modules/pkg/empty.js')
-  fake.addFile('/ws/.git/HEAD')
-  fake.addFile('/ws/clean/x.txt', 'text')
-  fake.addFile('/ws/when/e.txt')
   fake.addFolder('/ws/linked', { link: true })
-  fake.addFile('/ws/linked/e.txt')
+  for (const [filePath, content] of standardFileList) {
+    fake.addFile(filePath, content)
+  }
   fake.set({
     'files.exclude': {
       '**/.git': true,
@@ -38,7 +44,7 @@ function addManyFile(content: string): void {
 function readCountMap(
   index: Readonly<EmptyFileIndex>,
   pathList: readonly string[]
-): Record<string, number> {
+): Readonly<Record<string, number>> {
   return Object.fromEntries(
     pathList.map((folderPath) => [
       folderPath,
@@ -47,7 +53,9 @@ function readCountMap(
   )
 }
 
-function readPathList(uriList: readonly Uri[]): string[] {
+function readPathList(
+  uriList: readonly Readonly<Pick<Uri, 'path'>>[]
+): string[] {
   return uriList
     .map((uri) => uri.path)
     .toSorted((left, right) => left.localeCompare(right))
@@ -135,7 +143,9 @@ await test('rebuild: looks at no more files at once than scanConcurrency, readin
   addManyFile(' ')
   await index.rebuild(true)
   assert.equal(index.countUnder(Uri.file('/ws/many')), manyFileCount)
-  const { maxInFlight } = fake.countMap
+  const {
+    countMap: { maxInFlight },
+  } = fake
   assert.ok(maxInFlight <= scanConcurrency, `${String(maxInFlight)} at once`)
   assert.ok(maxInFlight > 1, 'yet more than one')
 })

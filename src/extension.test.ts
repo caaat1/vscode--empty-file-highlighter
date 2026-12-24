@@ -26,7 +26,11 @@ type Start = Readonly<{
   refreshed: unknown
 }>
 
-const declared = manifest.contributes.configuration.properties
+const { contributes } = manifest
+
+const {
+  configuration: { properties: declared },
+} = contributes
 
 const readme = await readFile(new URL('../readme.md', import.meta.url), 'utf8')
 
@@ -55,7 +59,8 @@ async function start(): Promise<Start> {
   const context = fake.createContext()
   contextList.push(context)
   activate(context)
-  const [provider] = fake.providerList
+  const { providerList } = fake
+  const [provider] = providerList
   assert.ok(provider instanceof EmptyFileDecorationProvider)
   const refreshed = await fake.waitForFirst(provider.onDidChangeFileDecorations)
   return { provider, refreshed }
@@ -73,6 +78,14 @@ async function waitForBatch(
   return await refreshed
 }
 
+function createWithinDelay(filePathList: readonly string[]): void {
+  for (const filePath of filePathList) {
+    fake.addFile(filePath)
+    fake.emit('create', filePath)
+    mock.timers.tick(batchDelayMs - 1)
+  }
+}
+
 async function readDecoration(
   provider: Readonly<EmptyFileDecorationProvider>,
   filePath: string
@@ -85,8 +98,24 @@ async function readMark(
   filePath: string
 ): Promise<FileDecoration> {
   const decoration = await readDecoration(provider, filePath)
-  assert.ok(decoration, `${filePath} is marked`)
+  assert.ok(decoration !== undefined, `${filePath} is marked`)
   return decoration
+}
+
+async function readBadge(
+  provider: Readonly<EmptyFileDecorationProvider>,
+  filePath: string
+): Promise<string | undefined> {
+  const { badge } = await readMark(provider, filePath)
+  return badge
+}
+
+async function readTooltip(
+  provider: Readonly<EmptyFileDecorationProvider>,
+  filePath: string
+): Promise<string | undefined> {
+  const { tooltip } = await readMark(provider, filePath)
+  return tooltip
 }
 
 function countRefresh(
@@ -96,16 +125,20 @@ function countRefresh(
   provider.onDidChangeFileDecorations(() => {
     refreshCount += 1
   })
-  return () => refreshCount
+  function readRefreshCount(): number {
+    return refreshCount
+  }
+  return readRefreshCount
 }
 
 function readChannel(): (typeof fake.channelList)[number] {
-  const [channel] = fake.channelList
-  assert.ok(channel, 'an Output channel')
+  const { channelList } = fake
+  const [channel] = channelList
+  assert.ok(channel !== undefined, 'an Output channel')
   return channel
 }
 
-function readLineList(level: string): unknown[] {
+function readLineList(level: string): (Error | string)[] {
   return readChannel()
     .lineList.filter((line) => line.level === level)
     .map((line) => line.value)
@@ -150,10 +183,7 @@ await test('activation: builds the folder index, then refreshes every decoration
   fake.addFile('/ws/sub/e.txt')
   const { provider, refreshed } = await start()
   assert.equal(refreshed, undefined)
-  assert.equal(
-    (await readMark(provider, '/ws/sub')).badge,
-    message.badge.folder
-  )
+  assert.equal(await readBadge(provider, '/ws/sub'), message.badge.folder)
 })
 
 await test('activation: refreshes nothing more until something changes', async () => {
@@ -176,7 +206,7 @@ await test('file badges: uses the badge picked under badgeStyle', async () => {
   fake.addFile('/ws/e.txt')
   fake.set({ 'emptyFiles.badgeStyle': '0B' })
   const { provider } = await start()
-  assert.equal((await readMark(provider, '/ws/e.txt')).badge, '0B')
+  assert.equal(await readBadge(provider, '/ws/e.txt'), '0B')
 })
 
 await test('file badges: marks a whitespace-only file when that option is on, with its size', async () => {
@@ -185,11 +215,11 @@ await test('file badges: marks a whitespace-only file when that option is on, wi
   fake.set({ 'emptyFiles.whitespaceOnly': true })
   const { provider } = await start()
   assert.equal(
-    (await readMark(provider, '/ws/one.txt')).tooltip,
+    await readTooltip(provider, '/ws/one.txt'),
     message.tooltip.fileWhitespace(1)
   )
   assert.equal(
-    (await readMark(provider, '/ws/two.txt')).tooltip,
+    await readTooltip(provider, '/ws/two.txt'),
     message.tooltip.fileWhitespace(2)
   )
 })
@@ -205,7 +235,9 @@ await test('file badges: leaves unmarked a file with content, a gone file and a 
 
 await test('file badges: does not even stat a URI without a file system behind it', async () => {
   const { provider } = await start()
-  const statCount = fake.countMap.stat
+  const {
+    countMap: { stat: statCount },
+  } = fake
   assert.equal(
     await provider.provideFileDecoration(Uri.parse('output://channel')),
     undefined
@@ -216,10 +248,13 @@ await test('file badges: does not even stat a URI without a file system behind i
 await test('file badges: sets no colour and does not propagate', async () => {
   fake.addFile('/ws/sub/e.txt')
   const { provider } = await start()
-  for (const filePath of ['/ws/sub/e.txt', '/ws/sub']) {
-    const decoration = await readMark(provider, filePath)
-    assert.equal(decoration.color, undefined)
-    assert.equal(decoration.propagate, false)
+  const decorationList = await Promise.all([
+    readMark(provider, '/ws/sub/e.txt'),
+    readMark(provider, '/ws/sub'),
+  ])
+  for (const { color, propagate } of decorationList) {
+    assert.equal(color, undefined)
+    assert.equal(propagate, false)
   }
 })
 
@@ -231,7 +266,7 @@ await test('folder badges: marks a folder holding empty files at any depth, with
   assert.equal(outer.badge, message.badge.folder)
   assert.equal(outer.tooltip, message.tooltip.folderEmpty(2))
   assert.equal(
-    (await readMark(provider, '/ws/a/b')).tooltip,
+    await readTooltip(provider, '/ws/a/b'),
     message.tooltip.folderEmpty(1)
   )
 })
@@ -241,7 +276,7 @@ await test('folder badges: says whitespace-only too when that option is on', asy
   fake.set({ 'emptyFiles.whitespaceOnly': true })
   const { provider } = await start()
   assert.equal(
-    (await readMark(provider, '/ws/a')).tooltip,
+    await readTooltip(provider, '/ws/a'),
     message.tooltip.folderEmptyOrWhitespace(1)
   )
 })
@@ -252,7 +287,7 @@ await test('folder badges: marks no folder when the folders option is off', asyn
   const { provider } = await start()
   assert.equal(await readDecoration(provider, '/ws/a'), undefined)
   assert.equal(
-    (await readMark(provider, '/ws/a/e.txt')).badge,
+    await readBadge(provider, '/ws/a/e.txt'),
     message.badge.fileDefault
   )
 })
@@ -260,7 +295,7 @@ await test('folder badges: marks no folder when the folders option is off', asyn
 await test('folder badges: uses the glyph that the setting and the readme name', async () => {
   fake.addFile('/ws/a/e.txt')
   const { provider } = await start()
-  const glyph = `\`${String((await readMark(provider, '/ws/a')).badge)}\``
+  const glyph = `\`${String(await readBadge(provider, '/ws/a'))}\``
   assert.ok(declared['emptyFiles.folders'].markdownDescription.includes(glyph))
   assert.ok(readme.includes(glyph))
 })
@@ -277,11 +312,7 @@ await test('live updates: a file gaining content: one refresh, naming it and the
 await test('live updates: events within the batch delay: one refresh, each URI named once', async () => {
   const { provider } = await start()
   const readRefreshCount = countRefresh(provider)
-  for (const name of ['1', '2', '3']) {
-    fake.addFile(`/ws/${name}.txt`)
-    fake.emit('create', `/ws/${name}.txt`)
-    mock.timers.tick(batchDelayMs - 1)
-  }
+  createWithinDelay(['/ws/1.txt', '/ws/2.txt', '/ws/3.txt'])
   assert.equal(readRefreshCount(), 0)
 
   const refreshed = fake.waitForNext(provider.onDidChangeFileDecorations)
@@ -304,10 +335,7 @@ await test('live updates: a folder moved in as one event: counted whole', async 
     '/ws/moved',
     '/ws/moved/in',
   ])
-  assert.equal(
-    (await readMark(provider, '/ws/moved')).badge,
-    message.badge.folder
-  )
+  assert.equal(await readBadge(provider, '/ws/moved'), message.badge.folder)
 })
 
 await test('live updates: a deleted folder: its mark goes with it', async () => {
@@ -351,16 +379,14 @@ await test('logging: logs no scan with folder marks off', async () => {
 })
 
 await test('logging: logs a file system error to the channel, not the console', async () => {
-  const consoleError = mock.method(console, 'error', () => {})
+  const consoleError = mock.method(console, 'error')
   const { provider } = await start()
   fake.fail('/ws/locked.txt', 'NoPermissions')
   assert.equal(await readDecoration(provider, '/ws/locked.txt'), undefined)
-  assert.deepEqual(
-    readLineList('error').map((value) =>
-      value instanceof FileSystemError ? value.code : value
-    ),
-    ['NoPermissions']
-  )
+  const [error, ...restList] = readLineList('error')
+  assert.ok(error instanceof FileSystemError)
+  assert.equal(error.code, 'NoPermissions')
+  assert.deepEqual(restList, [])
   assert.equal(consoleError.mock.callCount(), 0)
 })
 
@@ -372,7 +398,9 @@ await test('logging: takes a file gone before it is asked about as no error', as
 
 await test('settings and workspace folders: badgeStyle: refreshes every decoration, without rescanning', async () => {
   const { provider } = await start()
-  const listingCount = fake.countMap.readDirectory
+  const {
+    countMap: { readDirectory: listingCount },
+  } = fake
   const refreshed = fake.waitForNext(provider.onDidChangeFileDecorations)
   fake.change({ 'emptyFiles.badgeStyle': '◎' })
   assert.equal(await refreshed, undefined)
@@ -390,7 +418,9 @@ await Promise.all(
   indexSettingList.map(async ([key, value]) => {
     await test(`settings and workspace folders: ${key}: rescans, then refreshes every decoration`, async () => {
       const { provider } = await start()
-      const listingCount = fake.countMap.readDirectory
+      const {
+        countMap: { readDirectory: listingCount },
+      } = fake
       const refreshed = fake.waitForNext(provider.onDidChangeFileDecorations)
       fake.change({ [key]: value })
       assert.equal(await refreshed, undefined)
@@ -411,7 +441,7 @@ await test('settings and workspace folders: folders turned off, then on: the mar
   const onRefreshed = fake.waitForNext(provider.onDidChangeFileDecorations)
   fake.change({ 'emptyFiles.folders': true })
   await onRefreshed
-  assert.equal((await readMark(provider, '/ws/a')).badge, message.badge.folder)
+  assert.equal(await readBadge(provider, '/ws/a'), message.badge.folder)
 })
 
 await test("settings and workspace folders: another extension's setting: nothing", async () => {
@@ -428,5 +458,5 @@ await test('settings and workspace folders: workspace folders added: rescans the
   const refreshed = fake.waitForNext(provider.onDidChangeFileDecorations)
   fake.setFolderList(['/ws', '/other'])
   await refreshed
-  assert.equal((await readMark(provider, '/other')).badge, message.badge.folder)
+  assert.equal(await readBadge(provider, '/other'), message.badge.folder)
 })
