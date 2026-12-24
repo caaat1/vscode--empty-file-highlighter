@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { afterEach, beforeEach, describe, it, mock } from 'node:test'
 import { setImmediate as waitForImmediate } from 'node:timers/promises'
-
 import {
   type ExtensionContext,
   type FileDecoration,
@@ -12,7 +11,12 @@ import {
 
 import manifest from '../package.json' with { type: 'json' }
 import { type FakeWatcherKind, fake } from '../test/fake/vscode.ts'
-import { EmptyFileDecorationProvider, activate, batchDelayMs } from './extension.ts'
+
+import {
+  EmptyFileDecorationProvider,
+  activate,
+  batchDelayMs,
+} from './extension.ts'
 import { message } from './message.ts'
 
 type WatcherEvent = readonly [FakeWatcherKind, string]
@@ -66,14 +70,14 @@ async function waitForBatch(
     fake.emit(kind, filePath)
   }
   mock.timers.tick(batchDelayMs)
-  return refreshed
+  return await refreshed
 }
 
 async function readDecoration(
   provider: Readonly<EmptyFileDecorationProvider>,
   filePath: string
 ): Promise<FileDecoration | undefined> {
-  return provider.provideFileDecoration(Uri.file(filePath))
+  return await provider.provideFileDecoration(Uri.file(filePath))
 }
 
 async function readMark(
@@ -85,7 +89,9 @@ async function readMark(
   return decoration
 }
 
-function countRefresh(provider: Readonly<EmptyFileDecorationProvider>): () => number {
+function countRefresh(
+  provider: Readonly<EmptyFileDecorationProvider>
+): () => number {
   let refreshCount = 0
   provider.onDidChangeFileDecorations(() => {
     refreshCount += 1
@@ -139,14 +145,17 @@ describe('extension', () => {
 
     it('watches every file of the workspace', async () => {
       await start()
-      assert.equal(fake.watcherList[0]?.glob, '**/*')
+      assert.equal(fake.watcherList.at(0)?.glob, '**/*')
     })
 
     it('builds the folder index, then refreshes every decoration', async () => {
       fake.addFile('/ws/sub/e.txt')
       const { provider, refreshed } = await start()
       assert.equal(refreshed, undefined)
-      assert.equal((await readMark(provider, '/ws/sub')).badge, message.badge.folder)
+      assert.equal(
+        (await readMark(provider, '/ws/sub')).badge,
+        message.badge.folder
+      )
     })
 
     it('refreshes nothing more until something changes', async () => {
@@ -258,7 +267,9 @@ describe('extension', () => {
       fake.addFile('/ws/a/e.txt')
       const { provider } = await start()
       const glyph = `\`${String((await readMark(provider, '/ws/a')).badge)}\``
-      assert.ok(declared['emptyFiles.folders'].markdownDescription.includes(glyph))
+      assert.ok(
+        declared['emptyFiles.folders'].markdownDescription.includes(glyph)
+      )
       assert.ok(readme.includes(glyph))
     })
   })
@@ -268,7 +279,9 @@ describe('extension', () => {
       fake.addFile('/ws/a/e.txt')
       const { provider } = await start()
       fake.addFile('/ws/a/e.txt', 'text')
-      const refreshed = await waitForBatch(provider, [['change', '/ws/a/e.txt']])
+      const refreshed = await waitForBatch(provider, [
+        ['change', '/ws/a/e.txt'],
+      ])
       assert.deepEqual(readPathList(refreshed), ['/ws', '/ws/a', '/ws/a/e.txt'])
       assert.equal(await readDecoration(provider, '/ws/a'), undefined)
     })
@@ -303,7 +316,10 @@ describe('extension', () => {
         '/ws/moved',
         '/ws/moved/in',
       ])
-      assert.equal((await readMark(provider, '/ws/moved')).badge, message.badge.folder)
+      assert.equal(
+        (await readMark(provider, '/ws/moved')).badge,
+        message.badge.folder
+      )
     })
 
     it('a deleted folder: its mark goes with it', async () => {
@@ -317,7 +333,10 @@ describe('extension', () => {
 
   describe('manifest', () => {
     it('titles the settings with the display name: they sit right under its heading', () => {
-      assert.equal(manifest.contributes.configuration.title, manifest.displayName)
+      assert.equal(
+        manifest.contributes.configuration.title,
+        manifest.displayName
+      )
     })
   })
 
@@ -351,7 +370,7 @@ describe('extension', () => {
     })
 
     it('logs a file system error to the channel, not the console', async () => {
-      const consoleError = mock.method(console, 'error', () => undefined)
+      const consoleError = mock.method(console, 'error', () => {})
       const { provider } = await start()
       fake.fail('/ws/locked.txt', 'NoPermissions')
       assert.equal(await readDecoration(provider, '/ws/locked.txt'), undefined)
@@ -411,7 +430,10 @@ describe('extension', () => {
       const onRefreshed = fake.waitForNext(provider.onDidChangeFileDecorations)
       fake.change({ 'emptyFiles.folders': true })
       await onRefreshed
-      assert.equal((await readMark(provider, '/ws/a')).badge, message.badge.folder)
+      assert.equal(
+        (await readMark(provider, '/ws/a')).badge,
+        message.badge.folder
+      )
     })
 
     it("another extension's setting: nothing", async () => {
@@ -428,7 +450,10 @@ describe('extension', () => {
       const refreshed = fake.waitForNext(provider.onDidChangeFileDecorations)
       fake.setFolderList(['/ws', '/other'])
       await refreshed
-      assert.equal((await readMark(provider, '/other')).badge, message.badge.folder)
+      assert.equal(
+        (await readMark(provider, '/other')).badge,
+        message.badge.folder
+      )
     })
   })
 })

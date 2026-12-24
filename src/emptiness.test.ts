@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { beforeEach, describe, it } from 'node:test'
-
 import { Uri } from 'vscode'
 
 import manifest from '../package.json' with { type: 'json' }
 import { fake } from '../test/fake/vscode.ts'
+
 import {
   type Emptiness,
   readEmptiness,
@@ -35,7 +35,7 @@ async function readEmptinessOf(
   const byteList =
     typeof content === 'string' ? new TextEncoder().encode(content) : content
   fake.addFile('/ws/f', byteList)
-  return readEmptiness(Uri.file('/ws/f'), byteList.length, whitespaceOnly)
+  return await readEmptiness(Uri.file('/ws/f'), byteList.length, whitespaceOnly)
 }
 
 const whitespaceCaseList: readonly EmptinessCase[] = [
@@ -99,7 +99,10 @@ describe('readEmptiness', () => {
       manifest.contributes.configuration.properties['emptyFiles.whitespaceOnly']
         .markdownDescription
     assert.ok(description.includes(limit), description)
-    const readme = await readFile(new URL('../readme.md', import.meta.url), 'utf8')
+    const readme = await readFile(
+      new URL('../readme.md', import.meta.url),
+      'utf8'
+    )
     assert.ok(readme.includes(limit))
   })
 })

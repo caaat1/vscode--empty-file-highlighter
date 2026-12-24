@@ -5,17 +5,17 @@ type Emptiness = 'empty' | 'whitespace'
 const whitespaceScanMaxByteCount = 64 * 1024
 
 function decodeText(byteList: Readonly<Uint8Array>): string {
-  if (byteList[0] === 0xff && byteList[1] === 0xfe) {
+  if (byteList.at(0) === 0xff && byteList.at(1) === 0xfe) {
     return new TextDecoder('utf-16le').decode(byteList)
   }
-  if (byteList[0] === 0xfe && byteList[1] === 0xff) {
+  if (byteList.at(0) === 0xfe && byteList.at(1) === 0xff) {
     return new TextDecoder('utf-16be').decode(byteList)
   }
   return new TextDecoder('utf-8').decode(byteList)
 }
 
 function isWhitespaceOnly(text: string): boolean {
-  return /^\s*$/u.test(text)
+  return /^\s*$/v.test(text)
 }
 
 function isFileNotFound(error: unknown): boolean {

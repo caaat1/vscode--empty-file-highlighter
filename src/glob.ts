@@ -1,6 +1,6 @@
 type GlobStep = Readonly<{ next: number; source: string }>
 
-const regExpSpecial = /[\\^$.*+?()[\]{}|]/gu
+const regExpSpecial = /[$()*+.?[\\\]^{|}]/gu
 
 function findMatchingBrace(glob: string, open: number): number {
   let depth = 0

@@ -3,6 +3,7 @@ import { beforeEach, describe, it } from 'node:test'
 
 import manifest from '../package.json' with { type: 'json' }
 import { fake } from '../test/fake/vscode.ts'
+
 import { isFolderMarkOn, isWhitespaceOnlyOn } from './setting.ts'
 
 const declared = manifest.contributes.configuration.properties
@@ -23,7 +24,11 @@ const caseList = [
     'emptyFiles.whitespaceOnly',
     declared['emptyFiles.whitespaceOnly'].default,
   ],
-  [isFolderMarkOn, 'emptyFiles.folders', declared['emptyFiles.folders'].default],
+  [
+    isFolderMarkOn,
+    'emptyFiles.folders',
+    declared['emptyFiles.folders'].default,
+  ],
 ] as const
 
 for (const [read, key, fallback] of caseList) {

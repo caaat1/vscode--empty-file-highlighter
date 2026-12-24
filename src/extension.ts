@@ -58,7 +58,7 @@ function createBadge(text: string, tooltip: string): FileDecoration {
 }
 
 function logError(log: Readonly<LogOutputChannel>, error: unknown): void {
-  log.error(error instanceof Error ? error : String(error))
+  log.error(Error.isError(error) ? error : String(error))
 }
 
 class EmptyFileDecorationProvider implements FileDecorationProvider {

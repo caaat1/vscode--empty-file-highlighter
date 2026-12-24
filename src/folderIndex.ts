@@ -1,5 +1,4 @@
 import path from 'node:path'
-
 import { FileType, Uri, workspace } from 'vscode'
 
 import { isFileNotFound, readEmptiness } from './emptiness.ts'
@@ -8,8 +7,6 @@ import { globToRegExp } from './glob.ts'
 type ExcludeMatcher = (relativePath: string) => boolean
 
 type FolderScan = Readonly<{ emptyCount: number; scannedCount: number }>
-
-type FolderEntry = readonly [string, FileType]
 
 type UriChangeMap = Map<string, Uri>
 
@@ -90,14 +87,18 @@ class EmptyFileIndex {
     return this.#emptyCountMap.get(folder.toString()) ?? 0
   }
 
-  public async rebuild(whitespaceOnly: boolean): Promise<FolderScan | undefined> {
+  public async rebuild(
+    whitespaceOnly: boolean
+  ): Promise<FolderScan | undefined> {
     this.clear()
     const generation = this.#generation
     this.#isExcluded = createExcludeMatcher()
     this.#whitespaceOnly = whitespaceOnly
     this.#scannedCount = 0
-    for (const folder of workspace.workspaceFolders ?? []) {
-      await this.#scan(folder.uri, generation, new Map())
+    if (workspace.workspaceFolders != undefined) {
+      for (const folder of workspace.workspaceFolders) {
+        await this.#scan(folder.uri, generation, new Map())
+      }
     }
     if (generation !== this.#generation) {
       return undefined
@@ -110,10 +111,10 @@ class EmptyFileIndex {
 
   public async update(uri: Readonly<Uri>, created: boolean): Promise<Uri[]> {
     const changedMap: UriChangeMap = new Map()
-    if (workspace.getWorkspaceFolder(uri) === undefined) {
-      return []
-    }
-    if (this.#isExcludedPath(workspace.asRelativePath(uri, false))) {
+    if (
+      workspace.getWorkspaceFolder(uri) === undefined ||
+      this.#isExcludedPath(workspace.asRelativePath(uri, false))
+    ) {
       return []
     }
     let stat
@@ -130,7 +131,11 @@ class EmptyFileIndex {
         await this.#scan(uri, this.#generation, changedMap)
       }
     } else if (hasType(stat.type, FileType.File)) {
-      const emptiness = await readEmptiness(uri, stat.size, this.#whitespaceOnly)
+      const emptiness = await readEmptiness(
+        uri,
+        stat.size,
+        this.#whitespaceOnly
+      )
       if (emptiness === undefined) {
         this.#remove(uri, changedMap)
       } else {
@@ -160,10 +165,9 @@ class EmptyFileIndex {
   }
 
   #remove(file: Readonly<Uri>, changedMap: UriChangeMap): void {
-    if (!this.#emptyFileSet.delete(file.toString())) {
-      return
+    if (this.#emptyFileSet.delete(file.toString())) {
+      this.#shift(file, -1, changedMap)
     }
-    this.#shift(file, -1, changedMap)
   }
 
   #removeUnder(uri: Readonly<Uri>, changedMap: UriChangeMap): void {
@@ -181,6 +185,7 @@ class EmptyFileIndex {
     generation: number,
     changedMap: UriChangeMap
   ): Promise<undefined> {
+    type FolderEntry = readonly [string, FileType]
     let entryList: FolderEntry[]
     try {
       entryList = await workspace.fs.readDirectory(folder)
@@ -226,13 +231,15 @@ class EmptyFileIndex {
   ): Promise<undefined> {
     try {
       const stat = await workspace.fs.stat(file)
-      const emptiness = await readEmptiness(file, stat.size, this.#whitespaceOnly)
+      const emptiness = await readEmptiness(
+        file,
+        stat.size,
+        this.#whitespaceOnly
+      )
       if (emptiness !== undefined && generation === this.#generation) {
         this.#add(file, changedMap)
       }
-    } catch {
-      return
-    }
+    } catch {}
   }
 
   #shift(file: Readonly<Uri>, delta: number, changedMap: UriChangeMap): void {

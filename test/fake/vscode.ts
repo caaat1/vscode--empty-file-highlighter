@@ -1,5 +1,4 @@
 import path from 'node:path'
-
 import type { ExtensionContext } from 'vscode'
 
 type FakeDisposable = Readonly<{ dispose: () => void }>
@@ -19,11 +18,11 @@ type FakeFileStat = Readonly<{
 
 type FakeUriChange = Readonly<{ path?: string; scheme?: string }>
 
-type FakeConfiguration = Readonly<{
+type FakeConfig = Readonly<{
   get: (key: string, fallback?: unknown) => unknown
 }>
 
-type FakeConfigurationChangeEvent = Readonly<{
+type FakeConfigChangeEvent = Readonly<{
   affectsConfiguration: (section: string) => boolean
 }>
 
@@ -66,7 +65,7 @@ type FakeFolderOption = Readonly<{ link?: boolean }>
 
 type FakeState = {
   channelSet: Set<FakeOutputChannel>
-  configurationListenerSet: Set<FakeListener<FakeConfigurationChangeEvent>>
+  configurationListenerSet: Set<FakeListener<FakeConfigChangeEvent>>
   countMap: FakeCountMap
   entryMap: Map<string, FakeEntry>
   failureMap: Map<string, string>
@@ -128,7 +127,10 @@ class FileSystemError extends Error {
   }
 
   public static FileNotFound(uri: Readonly<Uri>): FileSystemError {
-    return new FileSystemError(`File not found: ${uri.toString()}`, 'FileNotFound')
+    return new FileSystemError(
+      `File not found: ${uri.toString()}`,
+      'FileNotFound'
+    )
   }
 }
 
@@ -185,7 +187,13 @@ function createState(): FakeState {
   return {
     channelSet: new Set(),
     configurationListenerSet: new Set(),
-    countMap: { inFlight: 0, maxInFlight: 0, readDirectory: 0, readFile: 0, stat: 0 },
+    countMap: {
+      inFlight: 0,
+      maxInFlight: 0,
+      readDirectory: 0,
+      readFile: 0,
+      stat: 0,
+    },
     entryMap: new Map(),
     failureMap: new Map(),
     folderList: [],
@@ -243,9 +251,7 @@ function findFolder(uri: Readonly<Uri>): FakeWorkspaceFolder | undefined {
   )
 }
 
-function createChangeEvent(
-  keyList: readonly string[]
-): FakeConfigurationChangeEvent {
+function createChangeEvent(keyList: readonly string[]): FakeConfigChangeEvent {
   return {
     affectsConfiguration: (section): boolean =>
       keyList.some((key) => key === section || key.startsWith(`${section}.`)),
@@ -320,7 +326,10 @@ const workspace = {
       state.countMap.readDirectory += 1
       const entry = readEntry(uri)
       if (!hasType(entry, FileType.Directory)) {
-        throw new FileSystemError(`Not a folder: ${uri.toString()}`, 'FileNotADirectory')
+        throw new FileSystemError(
+          `Not a folder: ${uri.toString()}`,
+          'FileNotADirectory'
+        )
       }
       await Promise.resolve()
       return [...state.entryMap]
@@ -328,14 +337,20 @@ const workspace = {
           ([entryPath]) =>
             entryPath !== uri.path && path.posix.dirname(entryPath) === uri.path
         )
-        .map(([entryPath, child]) => [path.posix.basename(entryPath), child.type])
+        .map(([entryPath, child]) => [
+          path.posix.basename(entryPath),
+          child.type,
+        ])
     },
     async readFile(uri: Readonly<Uri>): Promise<Uint8Array> {
       state.countMap.readFile += 1
-      return runInFlight(() => {
+      return await runInFlight(() => {
         const entry = readEntry(uri)
         if (!hasType(entry, FileType.File)) {
-          throw new FileSystemError(`Not a file: ${uri.toString()}`, 'FileIsADirectory')
+          throw new FileSystemError(
+            `Not a file: ${uri.toString()}`,
+            'FileIsADirectory'
+          )
         }
         return entry.byteList
       })
@@ -345,13 +360,18 @@ const workspace = {
       for (const listener of [...state.statListenerSet]) {
         listener(uri.path)
       }
-      return runInFlight(() => {
+      return await runInFlight(() => {
         const entry = readEntry(uri)
-        return { ctime: 0, mtime: 0, size: entry.byteList.length, type: entry.type }
+        return {
+          ctime: 0,
+          mtime: 0,
+          size: entry.byteList.length,
+          type: entry.type,
+        }
       })
     },
   },
-  getConfiguration(section: string): FakeConfiguration {
+  getConfiguration(section: string): FakeConfig {
     return {
       get: (key, fallback): unknown => {
         const value = state.settingMap.get(`${section}.${key}`)
@@ -361,10 +381,11 @@ const workspace = {
   },
   getWorkspaceFolder: findFolder,
   onDidChangeConfiguration: (
-    listener: FakeListener<FakeConfigurationChangeEvent>
+    listener: FakeListener<FakeConfigChangeEvent>
   ): FakeDisposable => subscribe(state.configurationListenerSet, listener),
-  onDidChangeWorkspaceFolders: (listener: FakeListener<unknown>): FakeDisposable =>
-    subscribe(state.folderListenerSet, listener),
+  onDidChangeWorkspaceFolders: (
+    listener: FakeListener<unknown>
+  ): FakeDisposable => subscribe(state.folderListenerSet, listener),
   get workspaceFolders(): FakeWorkspaceFolder[] | undefined {
     return state.folderList.length > 0 ? [...state.folderList] : undefined
   },
@@ -384,9 +405,11 @@ function addFolder(folderPath: string, option: FakeFolderOption = {}): void {
   if (folderPath !== '/' && !state.entryMap.has(folderPath)) {
     addFolder(path.posix.dirname(folderPath))
   }
-  const link = option.link ?? false
-  const type = link ? FileType.Directory | FileType.SymbolicLink : FileType.Directory
-  if (folderPath !== '/' && (link || !state.entryMap.has(folderPath))) {
+  const isLink = option.link ?? false
+  const type = isLink
+    ? FileType.Directory | FileType.SymbolicLink
+    : FileType.Directory
+  if (folderPath !== '/' && (isLink || !state.entryMap.has(folderPath))) {
     state.entryMap.set(folderPath, { byteList: new Uint8Array(), type })
   }
 }
@@ -395,7 +418,11 @@ function setFolderList(pathList: readonly string[]): void {
   const hadListener = state.folderListenerSet.size > 0
   state.folderList = pathList.map((folderPath, index) => {
     addFolder(folderPath)
-    return { index, name: path.posix.basename(folderPath), uri: Uri.file(folderPath) }
+    return {
+      index,
+      name: path.posix.basename(folderPath),
+      uri: Uri.file(folderPath),
+    }
   })
   if (hadListener) {
     for (const listener of [...state.folderListenerSet]) {
@@ -414,8 +441,8 @@ function setSetting(settingMap: Readonly<Record<string, unknown>>): void {
   }
 }
 
-function waitForNext(event: FakeEvent<unknown>): Promise<unknown> {
-  return new Promise((resolve) => {
+async function waitForNext(event: FakeEvent<unknown>): Promise<unknown> {
+  return await new Promise((resolve) => {
     const subscription = event((value) => {
       subscription.dispose()
       resolve(value)
@@ -464,9 +491,9 @@ const fake = {
   async waitForFirst(event: FakeEvent<unknown>): Promise<unknown> {
     const firedList = firedListByEvent.get(event) ?? []
     if (firedList.length > 0) {
-      return firedList[0]
+      return firedList.at(0)
     }
-    return waitForNext(event)
+    return await waitForNext(event)
   },
   get listenerCount(): number {
     return state.configurationListenerSet.size + state.folderListenerSet.size
@@ -500,9 +527,9 @@ fake.reset()
 
 export {
   EventEmitter,
+  type FakeWatcherKind,
   FileDecoration,
   FileSystemError,
-  type FakeWatcherKind,
   FileType,
   Uri,
   fake,

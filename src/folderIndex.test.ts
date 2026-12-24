@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { beforeEach, describe, it } from 'node:test'
-
 import { Uri } from 'vscode'
 
 import { fake } from '../test/fake/vscode.ts'
+
 import { EmptyFileIndex, scanConcurrency } from './folderIndex.ts'
 
 const manyFileCount = 10 * scanConcurrency
@@ -132,7 +132,10 @@ describe('EmptyFileIndex', () => {
       await index.rebuild(true)
       assert.equal(index.countUnder(Uri.file('/ws/many')), manyFileCount)
       const { maxInFlight } = fake.countMap
-      assert.ok(maxInFlight <= scanConcurrency, `${String(maxInFlight)} at once`)
+      assert.ok(
+        maxInFlight <= scanConcurrency,
+        `${String(maxInFlight)} at once`
+      )
       assert.ok(maxInFlight > 1, 'yet more than one')
     })
 
@@ -221,7 +224,10 @@ describe('EmptyFileIndex', () => {
         await index.update(Uri.file('/ws/node_modules/pkg/new.js'), true),
         []
       )
-      assert.deepEqual(await index.update(Uri.file('/elsewhere/e.txt'), true), [])
+      assert.deepEqual(
+        await index.update(Uri.file('/elsewhere/e.txt'), true),
+        []
+      )
     })
   })
 
