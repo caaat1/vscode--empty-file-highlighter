@@ -4,7 +4,7 @@ import { beforeEach, test } from 'node:test'
 import { Uri } from 'vscode'
 
 import manifest from '../package.json' with { type: 'json' }
-import { fake } from '../test/fake/vscode.ts'
+import { fake } from '../test/fake/vscode/control.ts'
 
 import {
   type Emptiness,
@@ -42,7 +42,7 @@ async function readEmptinessOf(
   byteList: readonly number[],
   isWhitespaceCounted: boolean
 ): Promise<Emptiness | undefined> {
-  fake.addFile('/ws/f', Uint8Array.from(byteList))
+  fake.addFile('/ws/f', byteList)
   return await readEmptiness(
     Uri.file('/ws/f'),
     byteList.length,

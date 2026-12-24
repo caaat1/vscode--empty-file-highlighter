@@ -50,6 +50,9 @@ All notable changes to Empty File Highlighter Plus, and to Empty File Highlighte
 
 - The marketplace release by the original author, Teodor Daraktchiev, that these versions build on: a badge on 0-byte files, in one of five styles.
 
+[0.1.1]: https://github.com/caaat1/vscode--empty-file-highlighter/pull/6
+[0.1.0]: https://github.com/caaat1/vscode--empty-file-highlighter/pull/5
+[0.0.5]: https://github.com/caaat1/vscode--empty-file-highlighter/pull/4
 [0.0.4]: https://github.com/caaat1/vscode--empty-file-highlighter/pull/3
 [0.0.3]: https://github.com/caaat1/vscode--empty-file-highlighter/pull/2
 [0.0.2]: https://marketplace.visualstudio.com/items?itemName=TeodorDaraktchiev.empty-file-highlighter

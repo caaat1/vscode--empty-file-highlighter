@@ -10,7 +10,8 @@ import {
 } from 'vscode'
 
 import manifest from '../package.json' with { type: 'json' }
-import { type FakeWatcherKind, fake } from '../test/fake/vscode.ts'
+import { fake } from '../test/fake/vscode/control.ts'
+import type { FakeWatcherKind } from '../test/fake/vscode/type.ts'
 
 import {
   EmptyFileDecorationProvider,
@@ -138,7 +139,7 @@ function readChannel(): (typeof fake.channelList)[number] {
   return channel
 }
 
-function readLineList(level: string): (Error | string)[] {
+function readLineList(level: string): (Readonly<Error> | string)[] {
   return readChannel()
     .lineList.filter((line) => line.level === level)
     .map((line) => line.value)

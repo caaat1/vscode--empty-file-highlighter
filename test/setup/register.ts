@@ -1,6 +1,6 @@
 import { registerHooks } from 'node:module'
 
-const vscodeFakeUrl = new URL('../fake/vscode.ts', import.meta.url).href
+const vscodeFakeUrl = import.meta.resolve('../fake/vscode.ts')
 
 registerHooks({
   resolve: (specifier, context, nextResolve) => {

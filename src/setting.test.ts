@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 
 import manifest from '../package.json' with { type: 'json' }
-import { fake } from '../test/fake/vscode.ts'
+import { fake } from '../test/fake/vscode/control.ts'
 
 import { isFolderMarkOn, isWhitespaceOnlyOn } from './setting.ts'
 

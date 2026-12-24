@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { Uri } from 'vscode'
 
-import { fake } from '../test/fake/vscode.ts'
+import { fake } from '../test/fake/vscode/control.ts'
 
 import { EmptyFileIndex, scanConcurrency } from './folderIndex.ts'
 
@@ -22,7 +22,7 @@ const standardFileList = [
 ] as const
 
 function addStandardWorkspace(): void {
-  fake.addFolder('/ws/linked', { link: true })
+  fake.addFolder('/ws/linked', { isLink: true })
   for (const [filePath, content] of standardFileList) {
     fake.addFile(filePath, content)
   }

@@ -74,3 +74,11 @@ await check('everything else is literal', [
 ])
 
 await check('case matters', [['**/Thumbs.db', 'does not match', 'thumbs.db']])
+
+await check('a bracket or a reversed range inside a set', [
+  ['[][a-c]', 'matches', '['],
+  ['[][a-c]', 'matches', ']'],
+  ['[][a-c]', 'matches', 'b'],
+  ['[][a-c]', 'does not match', 'd'],
+  ['[z-a]', 'does not match', 'm'],
+])
