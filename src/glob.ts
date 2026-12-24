@@ -1,120 +1,163 @@
-type GlobStep = Readonly<{ next: number; source: string }>
+type GlobStep = Readonly<{ length: number; source: string }>
 
-const regExpSpecial = /[$()*+.?[\\\]^{|}]/gu
+type GlobMark = Readonly<{ depth: number; index: number; mark: string }>
 
-function findMatchingBrace(glob: string, open: number): number {
-  let depth = 0
-  for (let index = open; index < glob.length; index += 1) {
-    const char = glob[index]
-    if (char === '{') {
-      depth += 1
-    } else if (char === '}') {
-      depth -= 1
-      if (depth === 0) {
-        return index
+type GlobConverter = (glob: string) => string
+
+type GlobChoice = Readonly<{ choiceList: readonly string[]; length: number }>
+
+const regExpSpecial = /[$\(\)*+.?\[\\\]^\{\|\}]/gv
+
+const bracketSpecial = /[!#$%\u{26}\(\)*+,\-.\/:;<=>?@\[\\\]^`\{\|\}~]/gv
+
+const bracketPart = /(?<from>.)-(?<to>.)|(?<single>.)/gsv
+
+const bracketOpen = '['
+
+const shortestBracketHead = '[x'
+
+function escapeBracketCharacter(character: string): string {
+  return character.replaceAll(bracketSpecial, String.raw`\$&`)
+}
+
+function isReversedRange(from: string, to: string): boolean {
+  return (from.codePointAt(0) ?? 0) > (to.codePointAt(0) ?? 0)
+}
+
+function convertBracketBody(body: string): string {
+  return body
+    .matchAll(bracketPart)
+    .map(({ groups: { from = '', single = '', to = '' } = {} }) => {
+      if (single !== '') {
+        return escapeBracketCharacter(single)
       }
-    }
-  }
-  return -1
+      if (isReversedRange(from, to)) {
+        return ''
+      }
+      return `${escapeBracketCharacter(from)}-${escapeBracketCharacter(to)}`
+    })
+    .toArray()
+    .join('')
 }
 
-function splitTopLevel(body: string): string[] {
-  const partList: string[] = []
+function readMarkList(rest: string): readonly GlobMark[] {
   let depth = 0
-  let start = 0
-  for (let index = 0; index < body.length; index += 1) {
-    const char = body[index]
-    if (char === '{') {
-      depth += 1
-    } else if (char === '}') {
-      depth -= 1
-    } else if (char === ',' && depth === 0) {
-      partList.push(body.slice(start, index))
-      start = index + 1
-    }
-  }
-  partList.push(body.slice(start))
-  return partList
+  return rest
+    .matchAll(/[,\{\}]/gv)
+    .map(({ 0: mark, index }) => {
+      if (mark === '{') {
+        depth += 1
+      } else if (mark === '}') {
+        depth -= 1
+      }
+      return { depth, index, mark }
+    })
+    .toArray()
 }
 
-function readStarStep(glob: string, index: number): GlobStep {
-  if (glob[index + 1] !== '*') {
-    return { next: index + 1, source: '[^/]*' }
+function readChoice(rest: string): GlobChoice | undefined {
+  const markList = readMarkList(rest)
+  const end = markList.find(({ depth }) => depth === 0)
+  if (end === undefined) {
+    return undefined
   }
-  if (glob[index + 2] === '/') {
-    return { next: index + 3, source: '(?:.*/)?' }
-  }
-  return { next: index + 2, source: '.*' }
+  const commaList = markList.filter(
+    ({ depth, index, mark }) => mark === ',' && depth === 1 && index < end.index
+  )
+  let start = 1
+  const choiceList = [...commaList, end].map(({ index }) => {
+    const choice = rest.slice(start, index)
+    start = index + 1
+    return choice
+  })
+  return { choiceList, length: start }
 }
 
-function readSetStep(glob: string, index: number): GlobStep | undefined {
-  const close = glob.indexOf(']', index + 2)
+function readBraceStep(
+  rest: string,
+  convert: GlobConverter
+): GlobStep | undefined {
+  const choice = readChoice(rest)
+  if (choice === undefined) {
+    return undefined
+  }
+  const { choiceList, length } = choice
+  const source = choiceList.map((each) => convert(each)).join('|')
+  return { length, source: `(?:${source})` }
+}
+
+function readBracketStep(rest: string): GlobStep | undefined {
+  const close = rest.indexOf(']', shortestBracketHead.length)
   if (close === -1) {
     return undefined
   }
-  const body = glob.slice(index + 1, close).replaceAll('\\', '\\\\')
+  const body = rest.slice(bracketOpen.length, close)
+  const length = close + 1
   if (body.startsWith('!')) {
-    return { next: close + 1, source: `[^${body.slice(1)}]` }
+    return { length, source: `[^${convertBracketBody(body.slice(1))}]` }
   }
-  if (body.startsWith('^')) {
-    return { next: close + 1, source: `[\\${body}]` }
-  }
-  return { next: close + 1, source: `[${body}]` }
+  return { length, source: `[${convertBracketBody(body)}]` }
 }
 
-function readLiteralStep(glob: string, index: number): GlobStep {
-  const char = glob[index] ?? ''
-  return {
-    next: index + 1,
-    source: char.replaceAll(regExpSpecial, String.raw`\$&`),
+function readStarStep(rest: string): GlobStep {
+  if (rest.startsWith('**/')) {
+    return { length: '**/'.length, source: '(?:.*/)?' }
   }
+  if (rest.startsWith('**')) {
+    return { length: '**'.length, source: '.*' }
+  }
+  return { length: 1, source: String.raw`[^\/]*` }
+}
+
+function readLiteralStep(rest: string): GlobStep {
+  return {
+    length: 1,
+    source: (rest.at(0) ?? '').replaceAll(regExpSpecial, String.raw`\$&`),
+  }
+}
+
+function readWildcardStep(rest: string): GlobStep | undefined {
+  if (rest === '/**') {
+    return { length: rest.length, source: '(?:/.*)?' }
+  }
+  if (rest.startsWith('*')) {
+    return readStarStep(rest)
+  }
+  if (rest.startsWith('?')) {
+    return { length: 1, source: String.raw`[^\/]` }
+  }
+  return undefined
+}
+
+function readGroupStep(
+  rest: string,
+  convert: GlobConverter
+): GlobStep | undefined {
+  if (rest.startsWith(bracketOpen)) {
+    return readBracketStep(rest)
+  }
+  if (rest.startsWith('{')) {
+    return readBraceStep(rest, convert)
+  }
+  return undefined
 }
 
 function convertGlobToSource(glob: string): string {
   let source = ''
-  let index = 0
-  while (index < glob.length) {
-    const step = readStep(glob, index)
+  let rest = glob
+  while (rest !== '') {
+    const step =
+      readWildcardStep(rest) ??
+      readGroupStep(rest, convertGlobToSource) ??
+      readLiteralStep(rest)
     source += step.source
-    index = step.next
+    rest = rest.slice(step.length)
   }
   return source
 }
 
-function readBraceStep(glob: string, index: number): GlobStep | undefined {
-  const close = findMatchingBrace(glob, index)
-  if (close === -1) {
-    return undefined
-  }
-  const choiceList = splitTopLevel(glob.slice(index + 1, close))
-  return {
-    next: close + 1,
-    source: `(?:${choiceList.map(convertGlobToSource).join('|')})`,
-  }
-}
-
-function readStep(glob: string, index: number): GlobStep {
-  const char = glob[index]
-  if (char === '*') {
-    return readStarStep(glob, index)
-  }
-  if (char === '/' && glob.slice(index) === '/**') {
-    return { next: glob.length, source: '(?:/.*)?' }
-  }
-  if (char === '?') {
-    return { next: index + 1, source: '[^/]' }
-  }
-  if (char === '[') {
-    return readSetStep(glob, index) ?? readLiteralStep(glob, index)
-  }
-  if (char === '{') {
-    return readBraceStep(glob, index) ?? readLiteralStep(glob, index)
-  }
-  return readLiteralStep(glob, index)
-}
-
 function globToRegExp(glob: string): RegExp {
-  return new RegExp(`^${convertGlobToSource(glob)}$`, 'u')
+  return new RegExp(`^${convertGlobToSource(glob)}$`, 'v')
 }
 
 export { globToRegExp }

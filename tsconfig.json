@@ -6,7 +6,7 @@
     "exactOptionalPropertyTypes": true,
     "forceConsistentCasingInFileNames": true,
     "isolatedModules": true,
-    "lib": ["ES2024", "ESNext.Error"],
+    "lib": ["ES2024", "ESNext.Error", "ESNext.Iterator"],
     "module": "NodeNext",
     "moduleDetection": "force",
     "moduleResolution": "NodeNext",

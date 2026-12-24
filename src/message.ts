@@ -1,3 +1,5 @@
+const blankKind = 'empty or whitespace-only'
+
 function describeByteCount(count: number): string {
   if (count === 1) {
     return '1 Byte'
@@ -37,7 +39,7 @@ const message = {
     folderEmpty: (count: number): string =>
       `This folder holds ${describeFileCount(count, 'empty')}.`,
     folderEmptyOrWhitespace: (count: number): string =>
-      `This folder holds ${describeFileCount(count, 'empty or whitespace-only')}.`,
+      `This folder holds ${describeFileCount(count, blankKind)}.`,
   },
 } as const
 

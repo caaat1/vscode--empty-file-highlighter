@@ -2,16 +2,31 @@ import { FileSystemError, type Uri, workspace } from 'vscode'
 
 type Emptiness = 'empty' | 'whitespace'
 
-const whitespaceScanMaxByteCount = 64 * 1024
+const kibibyteByteCount = 1024
 
-function decodeText(byteList: Readonly<Uint8Array>): string {
-  if (byteList.at(0) === 0xff && byteList.at(1) === 0xfe) {
-    return new TextDecoder('utf-16le').decode(byteList)
+const whitespaceScanMaxKibibyteCount = 64
+
+const whitespaceScanMaxByteCount =
+  whitespaceScanMaxKibibyteCount * kibibyteByteCount
+
+const byteOrderMarkHigh = 0xfe
+
+const byteOrderMarkLow = 0xff
+
+function findEncoding(first?: number, second?: number): string {
+  if (first === byteOrderMarkLow && second === byteOrderMarkHigh) {
+    return 'utf-16le'
   }
-  if (byteList.at(0) === 0xfe && byteList.at(1) === 0xff) {
-    return new TextDecoder('utf-16be').decode(byteList)
+  if (first === byteOrderMarkHigh && second === byteOrderMarkLow) {
+    return 'utf-16be'
   }
-  return new TextDecoder('utf-8').decode(byteList)
+  return 'utf8'
+}
+
+async function readText(uri: Readonly<Uri>): Promise<string> {
+  const byteList = await workspace.fs.readFile(uri)
+  const decoder = new TextDecoder(findEncoding(byteList.at(0), byteList.at(1)))
+  return decoder.decode(byteList)
 }
 
 function isWhitespaceOnly(text: string): boolean {
@@ -25,16 +40,15 @@ function isFileNotFound(error: unknown): boolean {
 async function readEmptiness(
   uri: Readonly<Uri>,
   size: number,
-  whitespaceOnly: boolean
+  isWhitespaceCounted: boolean
 ): Promise<Emptiness | undefined> {
   if (size === 0) {
     return 'empty'
   }
-  if (!whitespaceOnly || size > whitespaceScanMaxByteCount) {
+  if (!isWhitespaceCounted || size > whitespaceScanMaxByteCount) {
     return undefined
   }
-  const text = decodeText(await workspace.fs.readFile(uri))
-  if (isWhitespaceOnly(text)) {
+  if (isWhitespaceOnly(await readText(uri))) {
     return 'whitespace'
   }
   return undefined

@@ -4,28 +4,26 @@ import { message } from './message.ts'
 
 const settingSection = 'emptyFiles'
 
-function readSetting(key: string): unknown {
-  return workspace.getConfiguration(settingSection).get(key)
-}
-
-function readBooleanSetting(key: string, fallback: boolean): boolean {
-  const value = readSetting(key)
+function isSettingOn(key: string, isOnByDefault: boolean): boolean {
+  const value: unknown = workspace.getConfiguration(settingSection).get(key)
   if (typeof value === 'boolean') {
     return value
   }
-  return fallback
+  return isOnByDefault
 }
 
 function isFolderMarkOn(): boolean {
-  return readBooleanSetting('folders', true)
+  return isSettingOn('folders', true)
 }
 
 function isWhitespaceOnlyOn(): boolean {
-  return readBooleanSetting('whitespaceOnly', false)
+  return isSettingOn('whitespaceOnly', false)
 }
 
 function readBadgeStyle(): string {
-  const value = readSetting('badgeStyle')
+  const value: unknown = workspace
+    .getConfiguration(settingSection)
+    .get('badgeStyle')
   if (typeof value === 'string') {
     return value
   }

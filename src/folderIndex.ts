@@ -1,49 +1,42 @@
 import path from 'node:path'
-import { FileType, Uri, workspace } from 'vscode'
+import { type FileStat, type FileType, Uri, workspace } from 'vscode'
 
-import { isFileNotFound, readEmptiness } from './emptiness.ts'
+import { type Emptiness, isFileNotFound, readEmptiness } from './emptiness.ts'
+import { isFile, isFolder, isUnlinkedFolder } from './fileType.ts'
 import { globToRegExp } from './glob.ts'
+import { runLimited } from './runLimited.ts'
 
 type ExcludeMatcher = (relativePath: string) => boolean
 
+type FolderEntry = readonly [string, FileType]
+
+type FolderReport = (folder: Readonly<Uri>) => void
+
 type FolderScan = Readonly<{ emptyCount: number; scannedCount: number }>
 
-type UriChangeMap = Map<string, Uri>
+type ScanRun = Readonly<{ generation: number; report?: FolderReport }>
 
 const scanConcurrency = 16
 
 const excludeSectionList = ['files', 'search'] as const
 
-async function runLimited<T_Item>(
-  itemList: readonly T_Item[],
-  limit: number,
-  task: (item: T_Item) => Promise<undefined>
-): Promise<undefined> {
-  const iterator = itemList.values()
-  const work = async (): Promise<undefined> => {
-    for (const item of iterator) {
-      await task(item)
-    }
-  }
-  await Promise.all(
-    Array.from({ length: Math.min(limit, itemList.length) }, work)
-  )
+function isNeverExcluded(): boolean {
+  return false
 }
 
 function createExcludeMatcher(): ExcludeMatcher {
-  const patternList: RegExp[] = []
-  for (const section of excludeSectionList) {
+  const patternList = excludeSectionList.flatMap((section) => {
     const excludeMap = workspace
       .getConfiguration(section)
-      .get<Record<string, unknown>>('exclude', {})
-    for (const [glob, on] of Object.entries(excludeMap)) {
-      if (on === true) {
-        patternList.push(globToRegExp(glob))
-      }
-    }
+      .get<Readonly<Record<string, unknown>>>('exclude', {})
+    return Object.entries(excludeMap)
+      .filter(([, value]) => value === true)
+      .map(([glob]) => globToRegExp(glob))
+  })
+  function isExcluded(relativePath: string): boolean {
+    return patternList.some((pattern) => pattern.test(relativePath))
   }
-  return (relativePath) =>
-    patternList.some((pattern) => pattern.test(relativePath))
+  return isExcluded
 }
 
 function readAncestorList(uri: Readonly<Uri>): Uri[] {
@@ -60,8 +53,39 @@ function readAncestorList(uri: Readonly<Uri>): Uri[] {
   return ancestorList
 }
 
-function hasType(type: FileType, part: FileType): boolean {
-  return (type & part) !== 0
+async function findStat(
+  uri: Readonly<Uri>
+): Promise<'gone' | FileStat | undefined> {
+  try {
+    return await workspace.fs.stat(uri)
+  } catch (error) {
+    if (isFileNotFound(error)) {
+      return 'gone'
+    }
+    return undefined
+  }
+}
+
+async function findEntryList(
+  folder: Readonly<Uri>
+): Promise<readonly FolderEntry[]> {
+  try {
+    return await workspace.fs.readDirectory(folder)
+  } catch {
+    return []
+  }
+}
+
+async function findEmptiness(
+  file: Readonly<Uri>,
+  isWhitespaceCounted: boolean
+): Promise<Emptiness | undefined> {
+  try {
+    const { size } = await workspace.fs.stat(file)
+    return await readEmptiness(file, size, isWhitespaceCounted)
+  } catch {
+    return undefined
+  }
 }
 
 class EmptyFileIndex {
@@ -71,11 +95,11 @@ class EmptyFileIndex {
 
   #generation = 0
 
-  #isExcluded: ExcludeMatcher = () => false
+  #isExcluded: ExcludeMatcher = isNeverExcluded
+
+  #isWhitespaceCounted = false
 
   #scannedCount = 0
-
-  #whitespaceOnly = false
 
   public clear(): void {
     this.#generation += 1
@@ -88,19 +112,17 @@ class EmptyFileIndex {
   }
 
   public async rebuild(
-    whitespaceOnly: boolean
+    isWhitespaceCounted: boolean
   ): Promise<FolderScan | undefined> {
     this.clear()
-    const generation = this.#generation
     this.#isExcluded = createExcludeMatcher()
-    this.#whitespaceOnly = whitespaceOnly
+    this.#isWhitespaceCounted = isWhitespaceCounted
     this.#scannedCount = 0
-    if (workspace.workspaceFolders != undefined) {
-      for (const folder of workspace.workspaceFolders) {
-        await this.#scan(folder.uri, generation, new Map())
-      }
-    }
-    if (generation !== this.#generation) {
+    const run = { generation: this.#generation }
+    await runLimited(workspace.workspaceFolders ?? [], 1, async ({ uri }) => {
+      await this.#scan(uri, run)
+    })
+    if (this.#isStale(run)) {
       return undefined
     }
     return {
@@ -109,149 +131,123 @@ class EmptyFileIndex {
     }
   }
 
-  public async update(uri: Readonly<Uri>, created: boolean): Promise<Uri[]> {
-    const changedMap: UriChangeMap = new Map()
+  public async update(uri: Readonly<Uri>, isCreated: boolean): Promise<Uri[]> {
     if (
       workspace.getWorkspaceFolder(uri) === undefined ||
       this.#isExcludedPath(workspace.asRelativePath(uri, false))
     ) {
       return []
     }
-    let stat
-    try {
-      stat = await workspace.fs.stat(uri)
-    } catch (error) {
-      if (isFileNotFound(error)) {
-        this.#removeUnder(uri, changedMap)
-      }
-      return [...changedMap.values()]
+    const changedMap = new Map<string, Uri>()
+    function report(folder: Readonly<Uri>): void {
+      changedMap.set(folder.toString(), folder)
     }
-    if (hasType(stat.type, FileType.Directory)) {
-      if (created) {
-        await this.#scan(uri, this.#generation, changedMap)
-      }
-    } else if (hasType(stat.type, FileType.File)) {
-      const emptiness = await readEmptiness(
-        uri,
-        stat.size,
-        this.#whitespaceOnly
-      )
-      if (emptiness === undefined) {
-        this.#remove(uri, changedMap)
-      } else {
-        this.#add(uri, changedMap)
-      }
+    const stat = await findStat(uri)
+    if (stat === 'gone') {
+      this.#removeUnder(uri, report)
+    } else if (stat !== undefined && isFile(stat.type)) {
+      await this.#updateFile(uri, stat.size, report)
+    } else if (stat !== undefined && isCreated && isFolder(stat.type)) {
+      await this.#scan(uri, { generation: this.#generation, report })
     }
-    return [...changedMap.values()]
+    return changedMap.values().toArray()
   }
 
-  #add(file: Readonly<Uri>, changedMap: UriChangeMap): void {
+  #add(file: Readonly<Uri>, report?: FolderReport): void {
     const key = file.toString()
     if (this.#emptyFileSet.has(key)) {
       return
     }
+
     this.#emptyFileSet.add(key)
-    this.#shift(file, 1, changedMap)
+    this.#shift(file, 1, report)
   }
 
   #isExcludedPath(relativePath: string): boolean {
     const segmentList = relativePath.split('/')
-    for (let count = 1; count <= segmentList.length; count += 1) {
-      if (this.#isExcluded(segmentList.slice(0, count).join('/'))) {
-        return true
-      }
-    }
-    return false
+    return segmentList
+      .keys()
+      .some((index) =>
+        this.#isExcluded(segmentList.slice(0, index + 1).join('/'))
+      )
   }
 
-  #remove(file: Readonly<Uri>, changedMap: UriChangeMap): void {
+  #isStale(run: ScanRun): boolean {
+    return run.generation !== this.#generation
+  }
+
+  #remove(file: Readonly<Uri>, report: FolderReport): void {
     if (this.#emptyFileSet.delete(file.toString())) {
-      this.#shift(file, -1, changedMap)
+      this.#shift(file, -1, report)
     }
   }
 
-  #removeUnder(uri: Readonly<Uri>, changedMap: UriChangeMap): void {
+  #removeUnder(uri: Readonly<Uri>, report: FolderReport): void {
+    this.#remove(uri, report)
     const key = uri.toString()
-    const prefix = key.endsWith('/') ? key : `${key}/`
-    for (const file of [...this.#emptyFileSet]) {
-      if (file === key || file.startsWith(prefix)) {
-        this.#remove(Uri.parse(file), changedMap)
+    const prefix = `${key.replace(/\/$/v, '')}/`
+    for (const file of this.#emptyFileSet) {
+      if (file.startsWith(prefix)) {
+        this.#remove(Uri.parse(file), report)
       }
     }
   }
 
-  async #scan(
-    folder: Readonly<Uri>,
-    generation: number,
-    changedMap: UriChangeMap
-  ): Promise<undefined> {
-    type FolderEntry = readonly [string, FileType]
-    let entryList: FolderEntry[]
-    try {
-      entryList = await workspace.fs.readDirectory(folder)
-    } catch {
+  async #scan(folder: Readonly<Uri>, run: ScanRun): Promise<undefined> {
+    if (this.#isStale(run)) {
       return
     }
-    if (generation !== this.#generation) {
-      return
-    }
+    const entryList = await findEntryList(folder)
     const subfolderList: Uri[] = []
     await runLimited(entryList, scanConcurrency, async ([name, type]) => {
-      if (generation !== this.#generation) {
-        return
-      }
       const child = Uri.joinPath(folder, name)
-      if (this.#isExcluded(workspace.asRelativePath(child, false))) {
-        return
-      }
-      if (hasType(type, FileType.Directory)) {
-        if (!hasType(type, FileType.SymbolicLink)) {
+      if (
+        !this.#isStale(run) &&
+        !this.#isExcluded(workspace.asRelativePath(child, false))
+      ) {
+        if (isUnlinkedFolder(type)) {
           subfolderList.push(child)
+        } else if (isFile(type)) {
+          await this.#scanFile(child, run)
         }
-        return
       }
-      if (!hasType(type, FileType.File)) {
-        return
-      }
-      this.#scannedCount += 1
-      await this.#scanFile(child, generation, changedMap)
     })
-    for (const subfolder of subfolderList) {
-      if (generation !== this.#generation) {
-        return
-      }
-      await this.#scan(subfolder, generation, changedMap)
+    await runLimited(subfolderList, 1, async (subfolder) => {
+      await this.#scan(subfolder, run)
+    })
+  }
+
+  async #scanFile(file: Readonly<Uri>, run: ScanRun): Promise<undefined> {
+    this.#scannedCount += 1
+    const emptiness = await findEmptiness(file, this.#isWhitespaceCounted)
+    if (emptiness !== undefined && !this.#isStale(run)) {
+      this.#add(file, run.report)
     }
   }
 
-  async #scanFile(
-    file: Readonly<Uri>,
-    generation: number,
-    changedMap: UriChangeMap
-  ): Promise<undefined> {
-    try {
-      const stat = await workspace.fs.stat(file)
-      const emptiness = await readEmptiness(
-        file,
-        stat.size,
-        this.#whitespaceOnly
-      )
-      if (emptiness !== undefined && generation === this.#generation) {
-        this.#add(file, changedMap)
-      }
-    } catch {}
-  }
-
-  #shift(file: Readonly<Uri>, delta: number, changedMap: UriChangeMap): void {
+  #shift(file: Readonly<Uri>, delta: number, report?: FolderReport): void {
     for (const folder of readAncestorList(file)) {
       const key = folder.toString()
-      const count = (this.#emptyCountMap.get(key) ?? 0) + delta
+      const count = this.countUnder(folder) + delta
       if (count > 0) {
         this.#emptyCountMap.set(key, count)
       } else {
         this.#emptyCountMap.delete(key)
       }
-      changedMap.set(key, folder)
+      report?.(folder)
+    }
+  }
+
+  async #updateFile(
+    file: Readonly<Uri>,
+    size: number,
+    report: FolderReport
+  ): Promise<undefined> {
+    const emptiness = await readEmptiness(file, size, this.#isWhitespaceCounted)
+    if (emptiness === undefined) {
+      this.#remove(file, report)
+    } else {
+      this.#add(file, report)
     }
   }
 }
