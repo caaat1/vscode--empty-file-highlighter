@@ -1,16 +1,17 @@
+import { Gate } from './gate.ts'
+
 async function runLimited<T_Item>(
   itemList: readonly T_Item[],
   limit: number,
   task: (item: T_Item) => Promise<undefined>
 ): Promise<undefined> {
-  const iterator = itemList.values()
-  async function work(): Promise<undefined> {
-    for (const item of iterator) {
-      await task(item)
-    }
-  }
+  const gate = new Gate(limit)
   await Promise.all(
-    Array.from({ length: Math.min(limit, itemList.length) }, work)
+    itemList.map(async (item) => {
+      await gate.run(async () => {
+        await task(item)
+      })
+    })
   )
 }
 
