@@ -31,7 +31,7 @@
         },
         "emptyFiles.folders": {
           "default": true,
-          "markdownDescription": "Mark folders that hold empty files, at any depth, with `∋`; the tooltip gives the count. Paths in `#files.exclude#` and `#search.exclude#` are not counted. The workspace is scanned once at startup: turn this off if that is slow on a very large one.",
+          "markdownDescription": "Mark empty folders with `∅`, and folders that hold empty files or folders, at any depth, with `∋`; the tooltip gives the count. Also lists all of them in the Explorer section Empty Files and Folders. Paths in `#files.exclude#` and `#search.exclude#` are not counted. The workspace is scanned once at startup: turn this off if that is slow on a very large one.",
           "type": "boolean"
         },
         "emptyFiles.whitespaceOnly": {
@@ -40,7 +40,17 @@
           "type": "boolean"
         }
       },
-      "title": "Empty File Highlighter Plus"
+      "title": "Empty File & Folder Highlighter"
+    },
+    "views": {
+      "explorer": [
+        {
+          "id": "emptyFiles.view",
+          "name": "Empty Files and Folders",
+          "visibility": "collapsed",
+          "when": "config.emptyFiles.folders"
+        }
+      ]
     }
   },
   "contributors": [
@@ -48,7 +58,7 @@
       "name": "Teodor Daraktchiev"
     }
   ],
-  "description": "Marks empty files, and the folders holding them, in the Explorer. A fork of Empty File Highlighter.",
+  "description": "Marks and lists empty files and empty folders in the Explorer, and marks the folders holding them. A fork of Empty File Highlighter.",
   "devDependencies": {
     "@fibber/eslint-config-taut": "github:caaat1/eslint--config--taut#v0.1.15",
     "@types/node": "^22.20.8",
@@ -58,7 +68,7 @@
     "eslint": "10.15.0",
     "typescript": "6.0.3"
   },
-  "displayName": "Empty File Highlighter Plus",
+  "displayName": "Empty File & Folder Highlighter",
   "engines": {
     "node": ">=22.15.1",
     "vscode": "^1.101.0"
@@ -72,10 +82,19 @@
   ],
   "icon": "icon.png",
   "keywords": [
+    "0 bytes",
+    "badge",
+    "blank file",
     "empty",
-    "file size",
+    "empty directory",
+    "empty folder",
     "explorer",
-    "highlighter"
+    "file decoration",
+    "find empty files",
+    "highlighter",
+    "placeholder",
+    "whitespace",
+    "zero byte"
   ],
   "license": "MIT",
   "main": "out/extension.cjs",
@@ -100,5 +119,5 @@
     "watch": "esbuild src/extension.ts --bundle --external:vscode --format=cjs --outfile=out/extension.cjs --platform=node --sourcemap --watch=forever"
   },
   "type": "module",
-  "version": "0.2.0"
+  "version": "0.3.0"
 }

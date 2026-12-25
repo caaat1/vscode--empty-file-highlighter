@@ -1,9 +1,11 @@
 import { FakeState } from './state.ts'
+import { FakeTreeView } from './treeView.ts'
 import type {
   FakeDisposable,
   FakeOutputChannel,
   FakeOutputLine,
   FakeOutputWriter,
+  FakeTreeViewOption,
 } from './type.ts'
 
 function createOutputChannel(name: string, option: unknown): FakeOutputChannel {
@@ -32,8 +34,20 @@ function createOutputChannel(name: string, option: unknown): FakeOutputChannel {
   return channel
 }
 
+function createTreeView(
+  id: string,
+  { treeDataProvider }: FakeTreeViewOption
+): FakeTreeView {
+  const { current: state } = FakeState
+  const view = new FakeTreeView(id, treeDataProvider, () => {
+    state.treeViewRegistry.remove(view)
+  })
+  state.treeViewRegistry.register(view)
+  return view
+}
+
 function registerFileDecorationProvider(provider: unknown): FakeDisposable {
   return FakeState.current.providerRegistry.register(provider)
 }
 
-export { createOutputChannel, registerFileDecorationProvider }
+export { createOutputChannel, createTreeView, registerFileDecorationProvider }
