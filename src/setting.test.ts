@@ -39,6 +39,10 @@ beforeEach(() => {
   fake.reset()
 })
 
+await test('manifest: titles the settings with the display name: they sit right under its heading', () => {
+  assert.equal(contributes.configuration.title, manifest.displayName)
+})
+
 await Promise.all(
   caseList.map(async ([read, key, fallback]) => {
     await test(`${read.name}: follows a boolean`, () => {

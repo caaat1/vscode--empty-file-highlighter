@@ -9,6 +9,7 @@ import type {
   FakeWatcher,
   FakeWorkspaceFolder,
 } from './type.ts'
+import type { FakeTreeView } from './treeView.ts'
 
 class FakeState {
   static #current: FakeState | undefined
@@ -35,6 +36,8 @@ class FakeState {
   public readonly settingMap = new Map<string, FakeSetting>()
 
   public readonly statListenerRegistry = new FakeListenerRegistry<string>()
+
+  public readonly treeViewRegistry = new FakeRegistry<FakeTreeView>()
 
   public readonly watcherRegistry = new FakeRegistry<FakeWatcher>()
 

@@ -1,6 +1,19 @@
 # Changelog
 
-All notable changes to Empty File Highlighter Plus, and to Empty File Highlighter before it. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+All notable changes to Empty File & Folder Highlighter (Empty File Highlighter Plus until 0.2.0), and to Empty File Highlighter before it. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [0.3.0] - 2026-12-25
+
+### Added
+
+- Empty folders are marked too, with `∅`. A folder counts as empty when nothing at all is in it, hidden files included.
+- A section in the Explorer, Empty Files and Folders, lists them all. It also shows what a folder's `∋` can't while Git changes or problems below the folder make VS Code put its own dot there.
+
+### Changed
+
+- The extension is now called Empty File & Folder Highlighter (was Empty File Highlighter Plus). Its ID and settings stay the same; the Output channel and the settings heading take the new name.
+- `∋` also marks a folder that holds empty folders, and its tooltip counts them.
+- `emptyFiles.folders` turns the new marks and the section on and off as well.
 
 ## [0.2.0] - 2026-12-24
 
@@ -64,6 +77,7 @@ All notable changes to Empty File Highlighter Plus, and to Empty File Highlighte
 
 - The marketplace release by the original author, Teodor Daraktchiev, that these versions build on: a badge on 0-byte files, in one of five styles.
 
+[0.3.0]: https://github.com/caaat1/vscode--empty-file-highlighter/pull/9
 [0.2.0]: https://github.com/caaat1/vscode--empty-file-highlighter/pull/8
 [0.1.1]: https://github.com/caaat1/vscode--empty-file-highlighter/pull/6
 [0.1.0]: https://github.com/caaat1/vscode--empty-file-highlighter/pull/5

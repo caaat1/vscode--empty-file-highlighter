@@ -3,7 +3,7 @@ import {
   type ConfigurationChangeEvent,
   EventEmitter,
   type ExtensionContext,
-  FileDecoration,
+  type FileDecoration,
   type FileDecorationProvider,
   type FileSystemWatcher,
   type LogOutputChannel,
@@ -12,22 +12,27 @@ import {
   workspace,
 } from 'vscode'
 
-import { type Emptiness, isFileNotFound, readEmptiness } from './emptiness.ts'
-import { isFile } from './fileType.ts'
-import { EmptyFileIndex } from './folderIndex.ts'
+import { findFolderDecoration, readFileDecoration } from './decoration.ts'
+import { isFileNotFound } from './emptiness.ts'
+import { createEmptyItemView } from './emptyItemView.ts'
+import { EmptyItemIndex } from './folderIndex.ts'
 import { message } from './message.ts'
+import {
+  type ChangeKind,
+  PendingBatch,
+  type PendingChange,
+  mergeUriList,
+  readParentList,
+} from './pendingBatch.ts'
 import {
   isFolderMarkOn,
   isWhitespaceOnlyOn,
-  readBadgeStyle,
   settingSection,
 } from './setting.ts'
 
 type DecorationChange = Uri | Uri[] | undefined
 
 type DecorationChangeEvent = EventEmitter<DecorationChange>['event']
-
-type PendingChange = Readonly<{ isCreated: boolean; uri: Readonly<Uri> }>
 
 type DetachedTask = () => Promise<undefined>
 
@@ -42,26 +47,6 @@ const indexSettingList = [
 
 const watchGlob = '**/*'
 
-function describeFile(emptiness: Emptiness, size: number): string {
-  if (emptiness === 'empty') {
-    return message.tooltip.fileEmpty
-  }
-  return message.tooltip.fileWhitespace(size)
-}
-
-function describeFolder(count: number): string {
-  if (isWhitespaceOnlyOn()) {
-    return message.tooltip.folderEmptyOrWhitespace(count)
-  }
-  return message.tooltip.folderEmpty(count)
-}
-
-function createBadge(text: string, tooltip: string): FileDecoration {
-  const decoration = new FileDecoration(text, tooltip)
-  decoration.propagate = false
-  return decoration
-}
-
 function logError(log: Readonly<LogOutputChannel>, error: unknown): void {
   if (Error.isError(error)) {
     log.error(error)
@@ -70,35 +55,27 @@ function logError(log: Readonly<LogOutputChannel>, error: unknown): void {
   }
 }
 
-async function readFileDecoration(
-  uri: Readonly<Uri>
-): Promise<FileDecoration | undefined> {
-  const { size, type } = await workspace.fs.stat(uri)
-  if (!isFile(type)) {
-    return undefined
-  }
-  const emptiness = await readEmptiness(uri, size, isWhitespaceOnlyOn())
-  if (emptiness === undefined) {
-    return undefined
-  }
-  return createBadge(readBadgeStyle(), describeFile(emptiness, size))
-}
-
 class EmptyFileDecorationProvider implements FileDecorationProvider {
   readonly #changeEmitter = new EventEmitter<DecorationChange>()
 
-  readonly #index = new EmptyFileIndex()
+  readonly #index: Readonly<EmptyItemIndex>
+
+  readonly #indexEmitter = new EventEmitter<undefined>()
 
   readonly #log: Readonly<LogOutputChannel>
 
-  readonly #pendingMap = new Map<string, PendingChange>()
+  readonly #pendingBatch = new PendingBatch()
 
   readonly #taskEmitter = new EventEmitter<DetachedTask>()
 
   #timer: ReturnType<typeof setTimeout> | undefined = undefined
 
-  public constructor(log: Readonly<LogOutputChannel>) {
+  public constructor(
+    log: Readonly<LogOutputChannel>,
+    index: Readonly<EmptyItemIndex>
+  ) {
     this.#log = log
+    this.#index = index
     this.#taskEmitter.event(async (task) => {
       try {
         await task()
@@ -112,11 +89,16 @@ class EmptyFileDecorationProvider implements FileDecorationProvider {
     return this.#changeEmitter.event
   }
 
+  public get onDidChangeIndex(): EventEmitter<undefined>['event'] {
+    return this.#indexEmitter.event
+  }
+
   public dispose(): void {
     clearTimeout(this.#timer)
-    this.#pendingMap.clear()
+    this.#pendingBatch.clear()
     this.#index.clear()
     this.#changeEmitter.dispose()
+    this.#indexEmitter.dispose()
     this.#taskEmitter.dispose()
   }
 
@@ -146,10 +128,8 @@ class EmptyFileDecorationProvider implements FileDecorationProvider {
     })
   }
 
-  public schedule(uri: Readonly<Uri>, isCreated: boolean): void {
-    const key = uri.toString()
-    const wasCreated = this.#pendingMap.get(key)?.isCreated ?? false
-    this.#pendingMap.set(key, { isCreated: isCreated || wasCreated, uri })
+  public schedule(uri: Readonly<Uri>, kind: ChangeKind): void {
+    this.#pendingBatch.add(uri, kind)
     clearTimeout(this.#timer)
     this.#timer = setTimeout(() => {
       this.#timer = undefined
@@ -169,24 +149,18 @@ class EmptyFileDecorationProvider implements FileDecorationProvider {
     if (!isFolderMarkOn()) {
       return undefined
     }
-    const count = this.#index.countUnder(uri)
-    if (count === 0) {
-      return undefined
-    }
-    return createBadge(message.badge.folder, describeFolder(count))
+    return findFolderDecoration(uri, this.#index)
   }
 
   async #flush(): Promise<undefined> {
-    const changeList = this.#pendingMap.values().toArray()
-    this.#pendingMap.clear()
+    const changeList = this.#pendingBatch.take()
     const folderList = await this.#updateIndex(changeList)
-    const uriMap = new Map(
-      [...changeList.map(({ uri }) => uri), ...folderList].map((uri) => [
-        uri.toString(),
-        uri,
-      ])
+    this.refresh(
+      mergeUriList([...changeList.map(({ uri }) => uri), ...folderList])
     )
-    this.refresh(uriMap.values().toArray())
+    if (folderList.length > 0) {
+      this.#indexEmitter.fire(undefined)
+    }
   }
 
   async #rebuildIndex(): Promise<undefined> {
@@ -196,6 +170,7 @@ class EmptyFileDecorationProvider implements FileDecorationProvider {
       this.#index.clear()
     }
     this.refresh()
+    this.#indexEmitter.fire(undefined)
   }
 
   async #scanWorkspace(): Promise<undefined> {
@@ -204,10 +179,10 @@ class EmptyFileDecorationProvider implements FileDecorationProvider {
     if (scan === undefined) {
       return
     }
-    const { emptyCount, scannedCount } = scan
+    const { count, scannedCount } = scan
     const durationMs = Date.now() - started
     this.#log.info(
-      message.output.line.folderScan(emptyCount, scannedCount, durationMs)
+      message.output.line.folderScan(count, scannedCount, durationMs)
     )
   }
 
@@ -215,7 +190,7 @@ class EmptyFileDecorationProvider implements FileDecorationProvider {
     if (!isFolderMarkOn()) {
       return []
     }
-    const folderListList = await Promise.all(
+    const itemFolderList = await Promise.all(
       changeList.map(async ({ isCreated, uri }) => {
         try {
           return await this.#index.update(uri, isCreated)
@@ -225,7 +200,12 @@ class EmptyFileDecorationProvider implements FileDecorationProvider {
         }
       })
     )
-    return folderListList.flat()
+    const parentFolderList = await Promise.all(
+      readParentList(changeList).map(
+        async (folder) => await this.#index.updateFolder(folder)
+      )
+    )
+    return [...itemFolderList, ...parentFolderList].flat()
   }
 }
 
@@ -245,24 +225,26 @@ function watchFile(
 ): FileSystemWatcher {
   const watcher = workspace.createFileSystemWatcher(watchGlob)
   watcher.onDidCreate((uri) => {
-    provider.schedule(uri, true)
+    provider.schedule(uri, 'create')
   })
   watcher.onDidChange((uri) => {
-    provider.schedule(uri, false)
+    provider.schedule(uri, 'change')
   })
   watcher.onDidDelete((uri) => {
-    provider.schedule(uri, false)
+    provider.schedule(uri, 'delete')
   })
   return watcher
 }
 
 function activate(context: ExtensionContext): void {
   const log = window.createOutputChannel(message.output.name, { log: true })
-  const provider = new EmptyFileDecorationProvider(log)
+  const index = new EmptyItemIndex()
+  const provider = new EmptyFileDecorationProvider(log, index)
   context.subscriptions.push(
     log,
     window.registerFileDecorationProvider(provider),
     provider,
+    ...createEmptyItemView(index, provider.onDidChangeIndex),
     watchFile(provider),
     workspace.onDidChangeConfiguration((event) => {
       handleSettingChange(provider, event)

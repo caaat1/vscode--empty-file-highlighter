@@ -173,6 +173,7 @@ await test('activation: registers one provider; disposing the context releases a
   assert.equal(fake.watcherList.length, 0)
   assert.equal(fake.listenerCount, 0)
   assert.equal(fake.channelList.length, 0)
+  assert.equal(fake.treeViewList.length, 0)
 })
 
 await test('activation: watches every file of the workspace', async () => {
@@ -184,7 +185,10 @@ await test('activation: builds the folder index, then refreshes every decoration
   fake.addFile('/ws/sub/e.txt')
   const { provider, refreshed } = await start()
   assert.equal(refreshed, undefined)
-  assert.equal(await readBadge(provider, '/ws/sub'), message.badge.folder)
+  assert.equal(
+    await readBadge(provider, '/ws/sub'),
+    message.badge.folderHolding
+  )
 })
 
 await test('activation: refreshes nothing more until something changes', async () => {
@@ -201,28 +205,6 @@ await test("file badges: marks a 0-byte file with the manifest's default badge",
   const decoration = await readMark(provider, '/ws/e.txt')
   assert.equal(decoration.badge, declared['emptyFiles.badgeStyle'].default)
   assert.equal(decoration.tooltip, message.tooltip.fileEmpty)
-})
-
-await test('file badges: uses the badge picked under badgeStyle', async () => {
-  fake.addFile('/ws/e.txt')
-  fake.set({ 'emptyFiles.badgeStyle': '0B' })
-  const { provider } = await start()
-  assert.equal(await readBadge(provider, '/ws/e.txt'), '0B')
-})
-
-await test('file badges: marks a whitespace-only file when that option is on, with its size', async () => {
-  fake.addFile('/ws/one.txt', '\n')
-  fake.addFile('/ws/two.txt', '\n\n')
-  fake.set({ 'emptyFiles.whitespaceOnly': true })
-  const { provider } = await start()
-  assert.equal(
-    await readTooltip(provider, '/ws/one.txt'),
-    message.tooltip.fileWhitespace(1)
-  )
-  assert.equal(
-    await readTooltip(provider, '/ws/two.txt'),
-    message.tooltip.fileWhitespace(2)
-  )
 })
 
 await test('file badges: leaves unmarked a file with content, a gone file and a folder with none empty', async () => {
@@ -264,29 +246,24 @@ await test('folder badges: marks a folder holding empty files at any depth, with
   fake.addFile('/ws/a/b/two.txt')
   const { provider } = await start()
   const outer = await readMark(provider, '/ws/a')
-  assert.equal(outer.badge, message.badge.folder)
-  assert.equal(outer.tooltip, message.tooltip.folderEmpty(2))
+  assert.equal(outer.badge, message.badge.folderHolding)
+  assert.equal(
+    outer.tooltip,
+    message.tooltip.folderHolding({ fileCount: 2, folderCount: 0 })
+  )
   assert.equal(
     await readTooltip(provider, '/ws/a/b'),
-    message.tooltip.folderEmpty(1)
-  )
-})
-
-await test('folder badges: says whitespace-only too when that option is on', async () => {
-  fake.addFile('/ws/a/blank.txt', '\n')
-  fake.set({ 'emptyFiles.whitespaceOnly': true })
-  const { provider } = await start()
-  assert.equal(
-    await readTooltip(provider, '/ws/a'),
-    message.tooltip.folderEmptyOrWhitespace(1)
+    message.tooltip.folderHolding({ fileCount: 1, folderCount: 0 })
   )
 })
 
 await test('folder badges: marks no folder when the folders option is off', async () => {
   fake.addFile('/ws/a/e.txt')
+  fake.addFolder('/ws/void')
   fake.set({ 'emptyFiles.folders': false })
   const { provider } = await start()
   assert.equal(await readDecoration(provider, '/ws/a'), undefined)
+  assert.equal(await readDecoration(provider, '/ws/void'), undefined)
   assert.equal(
     await readBadge(provider, '/ws/a/e.txt'),
     message.badge.fileDefault
@@ -336,7 +313,10 @@ await test('live updates: a folder moved in as one event: counted whole', async 
     '/ws/moved',
     '/ws/moved/in',
   ])
-  assert.equal(await readBadge(provider, '/ws/moved'), message.badge.folder)
+  assert.equal(
+    await readBadge(provider, '/ws/moved'),
+    message.badge.folderHolding
+  )
 })
 
 await test('live updates: a deleted folder: its mark goes with it', async () => {
@@ -344,11 +324,55 @@ await test('live updates: a deleted folder: its mark goes with it', async () => 
   const { provider } = await start()
   fake.remove('/ws/a/b')
   await waitForBatch(provider, [['delete', '/ws/a/b']])
+  assert.equal(await readBadge(provider, '/ws/a'), message.badge.folderEmpty)
+})
+
+await test('empty folder badges: marks an empty folder, and the folders above it by count', async () => {
+  fake.addFolder('/ws/a/void')
+  fake.addFile('/ws/a/e.txt')
+  const { provider } = await start()
+  const decoration = await readMark(provider, '/ws/a/void')
+  assert.equal(decoration.badge, message.badge.folderEmpty)
+  assert.equal(decoration.tooltip, message.tooltip.folderEmpty)
+  assert.equal(decoration.color, undefined)
+  assert.equal(decoration.propagate, false)
+  assert.equal(
+    await readTooltip(provider, '/ws/a'),
+    message.tooltip.folderHolding({ fileCount: 1, folderCount: 1 })
+  )
+})
+
+await test('empty folder badges: a file created inside takes the mark away', async () => {
+  fake.addFolder('/ws/a')
+  const { provider } = await start()
+  fake.addFile('/ws/a/full.txt', 'text')
+  const refreshed = await waitForBatch(provider, [['create', '/ws/a/full.txt']])
+  assert.deepEqual(readPathList(refreshed), ['/ws', '/ws/a', '/ws/a/full.txt'])
   assert.equal(await readDecoration(provider, '/ws/a'), undefined)
 })
 
-await test('manifest: titles the settings with the display name: they sit right under its heading', () => {
-  assert.equal(manifest.contributes.configuration.title, manifest.displayName)
+await test('empty folder badges: deleting the last file inside brings the mark', async () => {
+  fake.addFile('/ws/a/full.txt', 'text')
+  const { provider } = await start()
+  fake.remove('/ws/a/full.txt')
+  await waitForBatch(provider, [['delete', '/ws/a/full.txt']])
+  assert.equal(await readBadge(provider, '/ws/a'), message.badge.folderEmpty)
+})
+
+await test('section: follows the workspace as it changes', async () => {
+  const { provider } = await start()
+  const { treeViewList } = fake
+  const [view] = treeViewList
+  assert.ok(view !== undefined, 'a view')
+  assert.equal(view.message, message.view.none)
+  fake.addFile('/ws/e.txt')
+  const changed = fake.waitForNext(provider.onDidChangeIndex)
+  await waitForBatch(provider, [['create', '/ws/e.txt']])
+  await changed
+  assert.deepEqual(
+    view.readRowList().map(({ resourceUri }) => resourceUri.path),
+    ['/ws/e.txt']
+  )
 })
 
 await test("logging: logs to an Output channel of the extension's display name", async () => {
@@ -364,13 +388,19 @@ await test('logging: logs what the folder scan found', async () => {
   fake.addFile('/ws/a/two.txt')
   fake.addFile('/ws/full.txt', 'text')
   await start()
-  assert.equal(readInfoLine(), message.output.line.folderScan(2, 3, 0))
+  assert.equal(
+    readInfoLine(),
+    message.output.line.folderScan({ fileCount: 2, folderCount: 0 }, 3, 0)
+  )
 })
 
 await test('logging: logs a single empty file in the singular', async () => {
   fake.addFile('/ws/one.txt')
   await start()
-  assert.equal(readInfoLine(), message.output.line.folderScan(1, 1, 0))
+  assert.equal(
+    readInfoLine(),
+    message.output.line.folderScan({ fileCount: 1, folderCount: 0 }, 1, 0)
+  )
 })
 
 await test('logging: logs no scan with folder marks off', async () => {
@@ -442,7 +472,7 @@ await test('settings and workspace folders: folders turned off, then on: the mar
   const onRefreshed = fake.waitForNext(provider.onDidChangeFileDecorations)
   fake.change({ 'emptyFiles.folders': true })
   await onRefreshed
-  assert.equal(await readBadge(provider, '/ws/a'), message.badge.folder)
+  assert.equal(await readBadge(provider, '/ws/a'), message.badge.folderHolding)
 })
 
 await test("settings and workspace folders: another extension's setting: nothing", async () => {
@@ -459,5 +489,5 @@ await test('settings and workspace folders: workspace folders added: rescans the
   const refreshed = fake.waitForNext(provider.onDidChangeFileDecorations)
   fake.setFolderList(['/ws', '/other'])
   await refreshed
-  assert.equal(await readBadge(provider, '/other'), message.badge.folder)
+  assert.equal(await readBadge(provider, '/other'), message.badge.folderHolding)
 })

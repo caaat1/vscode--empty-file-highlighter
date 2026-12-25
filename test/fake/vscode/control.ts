@@ -3,6 +3,7 @@ import type { ExtensionContext } from 'vscode'
 
 import { fileType } from './fileType.ts'
 import { FakeState } from './state.ts'
+import type { FakeTreeView } from './treeView.ts'
 import type {
   FakeDisposable,
   FakeEvent,
@@ -171,6 +172,9 @@ const fake = {
   reset,
   set: setSetting,
   setFolderList,
+  get treeViewList(): readonly FakeTreeView[] {
+    return FakeState.current.treeViewRegistry.itemList
+  },
   waitForFirst,
   waitForNext,
   get watcherList(): readonly FakeWatcher[] {

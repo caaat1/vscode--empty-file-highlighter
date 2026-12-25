@@ -1,3 +1,4 @@
+import type { TreeItem } from './treeItem.ts'
 import type { Uri } from './uri.ts'
 
 type FakeDisposable = Readonly<{ dispose: () => void }>
@@ -32,6 +33,13 @@ type FakeOutputChannel = Readonly<{
 
 type FakeSetting = boolean | number | object | string | null | undefined
 
+type FakeTreeDataProvider = Readonly<{
+  getChildren: (parent?: unknown) => readonly unknown[]
+  getTreeItem: (element: unknown) => TreeItem
+}>
+
+type FakeTreeViewOption = Readonly<{ treeDataProvider: FakeTreeDataProvider }>
+
 type FakeWatcherKind = 'change' | 'create' | 'delete'
 
 type FakeWatcher = Readonly<{
@@ -60,6 +68,8 @@ export type {
   FakeOutputValue,
   FakeOutputWriter,
   FakeSetting,
+  FakeTreeDataProvider,
+  FakeTreeViewOption,
   FakeWatcher,
   FakeWatcherKind,
   FakeWorkspaceFolder,

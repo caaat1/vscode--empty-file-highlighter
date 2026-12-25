@@ -1,54 +1,23 @@
-import path from 'node:path'
 import { type FileStat, type FileType, Uri, workspace } from 'vscode'
 
 import { type Emptiness, isFileNotFound, readEmptiness } from './emptiness.ts'
+import type { EmptyCount, EmptyItem } from './emptyItem.ts'
+import { EmptyItemStore, type FolderReport } from './emptyItemStore.ts'
+import { createExcludeMatcher, isNeverExcluded } from './exclude.ts'
 import { isFile, isFolder, isUnlinkedFolder } from './fileType.ts'
-import { type GlobMatcher, createGlobMatcher } from './glob.ts'
+import type { GlobMatcher } from './glob.ts'
 import { runLimited } from './runLimited.ts'
 
 type FolderEntry = readonly [string, FileType]
 
-type FolderReport = (folder: Readonly<Uri>) => void
-
-type FolderScan = Readonly<{ emptyCount: number; scannedCount: number }>
+type FolderScan = Readonly<{ count: EmptyCount; scannedCount: number }>
 
 type ScanRun = Readonly<{ generation: number; report?: FolderReport }>
 
 const scanConcurrency = 16
 
-const excludeSectionList = ['files', 'search'] as const
-
-function isNeverExcluded(): boolean {
-  return false
-}
-
-function createExcludeMatcher(): GlobMatcher {
-  const matcherList = excludeSectionList.flatMap((section) => {
-    const excludeMap = workspace
-      .getConfiguration(section)
-      .get<Readonly<Record<string, unknown>>>('exclude', {})
-    return Object.entries(excludeMap)
-      .filter(([, value]) => value === true)
-      .map(([glob]) => createGlobMatcher(glob))
-  })
-  function isExcluded(relativePath: string): boolean {
-    return matcherList.some((matches) => matches(relativePath))
-  }
-  return isExcluded
-}
-
-function readAncestorList(uri: Readonly<Uri>): Uri[] {
-  const root = workspace.getWorkspaceFolder(uri)
-  if (root === undefined) {
-    return []
-  }
-  const ancestorList: Uri[] = []
-  let current = uri
-  while (current.path.length > root.uri.path.length) {
-    current = current.with({ path: path.posix.dirname(current.path) })
-    ancestorList.push(current)
-  }
-  return ancestorList
+function isWorkspaceRoot(uri: Readonly<Uri>): boolean {
+  return workspace.getWorkspaceFolder(uri)?.uri.toString() === uri.toString()
 }
 
 async function findStat(
@@ -66,11 +35,11 @@ async function findStat(
 
 async function findEntryList(
   folder: Readonly<Uri>
-): Promise<readonly FolderEntry[]> {
+): Promise<readonly FolderEntry[] | undefined> {
   try {
     return await workspace.fs.readDirectory(folder)
   } catch {
-    return []
+    return undefined
   }
 }
 
@@ -86,11 +55,7 @@ async function findEmptiness(
   }
 }
 
-class EmptyFileIndex {
-  readonly #emptyCountMap = new Map<string, number>()
-
-  readonly #emptyFileSet = new Set<string>()
-
+class EmptyItemIndex {
   #generation = 0
 
   #isExcluded: GlobMatcher = isNeverExcluded
@@ -99,14 +64,27 @@ class EmptyFileIndex {
 
   #scannedCount = 0
 
-  public clear(): void {
-    this.#generation += 1
-    this.#emptyFileSet.clear()
-    this.#emptyCountMap.clear()
+  readonly #store = new EmptyItemStore()
+
+  public get itemList(): readonly EmptyItem[] {
+    return this.#store.itemList
   }
 
-  public countUnder(folder: Readonly<Uri>): number {
-    return this.#emptyCountMap.get(folder.toString()) ?? 0
+  public get total(): EmptyCount {
+    return this.#store.total
+  }
+
+  public clear(): void {
+    this.#generation += 1
+    this.#store.clear()
+  }
+
+  public countUnder(folder: Readonly<Uri>): EmptyCount {
+    return this.#store.countUnder(folder)
+  }
+
+  public isEmptyFolder(uri: Readonly<Uri>): boolean {
+    return this.#store.isEmptyFolder(uri)
   }
 
   public async rebuild(
@@ -123,17 +101,11 @@ class EmptyFileIndex {
     if (this.#isStale(run)) {
       return undefined
     }
-    return {
-      emptyCount: this.#emptyFileSet.size,
-      scannedCount: this.#scannedCount,
-    }
+    return { count: this.total, scannedCount: this.#scannedCount }
   }
 
   public async update(uri: Readonly<Uri>, isCreated: boolean): Promise<Uri[]> {
-    if (
-      workspace.getWorkspaceFolder(uri) === undefined ||
-      this.#isExcludedPath(workspace.asRelativePath(uri, false))
-    ) {
+    if (this.#isOutside(uri)) {
       return []
     }
     const changedMap = new Map<string, Uri>()
@@ -142,7 +114,7 @@ class EmptyFileIndex {
     }
     const stat = await findStat(uri)
     if (stat === 'gone') {
-      this.#removeUnder(uri, report)
+      this.#store.removeUnder(uri, report)
     } else if (stat !== undefined && isFile(stat.type)) {
       await this.#updateFile(uri, stat.size, report)
     } else if (stat !== undefined && isCreated && isFolder(stat.type)) {
@@ -151,14 +123,20 @@ class EmptyFileIndex {
     return changedMap.values().toArray()
   }
 
-  #add(file: Readonly<Uri>, report?: FolderReport): void {
-    const key = file.toString()
-    if (this.#emptyFileSet.has(key)) {
-      return
+  public async updateFolder(folder: Readonly<Uri>): Promise<Uri[]> {
+    if (this.#isOutside(folder)) {
+      return []
     }
-
-    this.#emptyFileSet.add(key)
-    this.#shift(file, 1, report)
+    const run = { generation: this.#generation }
+    const entryList = await findEntryList(folder)
+    if (entryList === undefined || this.#isStale(run)) {
+      return []
+    }
+    const changedList: Uri[] = []
+    this.#setFolder(folder, entryList.length === 0, (changed) => {
+      changedList.push(changed)
+    })
+    return changedList
   }
 
   #isExcludedPath(relativePath: string): boolean {
@@ -170,25 +148,15 @@ class EmptyFileIndex {
       )
   }
 
+  #isOutside(uri: Readonly<Uri>): boolean {
+    return (
+      workspace.getWorkspaceFolder(uri) === undefined ||
+      this.#isExcludedPath(workspace.asRelativePath(uri, false))
+    )
+  }
+
   #isStale(run: ScanRun): boolean {
     return run.generation !== this.#generation
-  }
-
-  #remove(file: Readonly<Uri>, report: FolderReport): void {
-    if (this.#emptyFileSet.delete(file.toString())) {
-      this.#shift(file, -1, report)
-    }
-  }
-
-  #removeUnder(uri: Readonly<Uri>, report: FolderReport): void {
-    this.#remove(uri, report)
-    const key = uri.toString()
-    const prefix = `${key.replace(/\/$/v, '')}/`
-    for (const file of this.#emptyFileSet) {
-      if (file.startsWith(prefix)) {
-        this.#remove(Uri.parse(file), report)
-      }
-    }
   }
 
   async #scan(folder: Readonly<Uri>, run: ScanRun): Promise<undefined> {
@@ -196,6 +164,10 @@ class EmptyFileIndex {
       return
     }
     const entryList = await findEntryList(folder)
+    if (entryList === undefined || this.#isStale(run)) {
+      return
+    }
+    this.#setFolder(folder, entryList.length === 0, run.report)
     const subfolderList: Uri[] = []
     await runLimited(entryList, scanConcurrency, async ([name, type]) => {
       const child = Uri.joinPath(folder, name)
@@ -219,20 +191,19 @@ class EmptyFileIndex {
     this.#scannedCount += 1
     const emptiness = await findEmptiness(file, this.#isWhitespaceCounted)
     if (emptiness !== undefined && !this.#isStale(run)) {
-      this.#add(file, run.report)
+      this.#store.add({ kind: 'file', uri: file }, run.report)
     }
   }
 
-  #shift(file: Readonly<Uri>, delta: number, report?: FolderReport): void {
-    for (const folder of readAncestorList(file)) {
-      const key = folder.toString()
-      const count = this.countUnder(folder) + delta
-      if (count > 0) {
-        this.#emptyCountMap.set(key, count)
-      } else {
-        this.#emptyCountMap.delete(key)
-      }
-      report?.(folder)
+  #setFolder(
+    folder: Readonly<Uri>,
+    isEmpty: boolean,
+    report?: FolderReport
+  ): void {
+    if (isEmpty && !isWorkspaceRoot(folder)) {
+      this.#store.add({ kind: 'folder', uri: folder }, report)
+    } else if (this.isEmptyFolder(folder)) {
+      this.#store.remove(folder, report)
     }
   }
 
@@ -243,11 +214,11 @@ class EmptyFileIndex {
   ): Promise<undefined> {
     const emptiness = await readEmptiness(file, size, this.#isWhitespaceCounted)
     if (emptiness === undefined) {
-      this.#remove(file, report)
+      this.#store.remove(file, report)
     } else {
-      this.#add(file, report)
+      this.#store.add({ kind: 'file', uri: file }, report)
     }
   }
 }
 
-export { EmptyFileIndex, type FolderScan, scanConcurrency }
+export { EmptyItemIndex, type FolderScan, scanConcurrency }
