@@ -2,6 +2,12 @@
 
 All notable changes to Empty File & Folder Highlighter (Empty File Highlighter Plus until 0.2.0), and to Empty File Highlighter before it. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.1] - 2026-12-25
+
+### Changed
+
+- The readme's Known Issues link to the request asking VS Code to show a folder's own badge beside its dot.
+
 ## [0.3.0] - 2026-12-25
 
 ### Added
@@ -77,6 +83,7 @@ All notable changes to Empty File & Folder Highlighter (Empty File Highlighter P
 
 - The marketplace release by the original author, Teodor Daraktchiev, that these versions build on: a badge on 0-byte files, in one of five styles.
 
+[0.3.1]: https://github.com/caaat1/vscode--empty-file-highlighter/pull/10
 [0.3.0]: https://github.com/caaat1/vscode--empty-file-highlighter/pull/9
 [0.2.0]: https://github.com/caaat1/vscode--empty-file-highlighter/pull/8
 [0.1.1]: https://github.com/caaat1/vscode--empty-file-highlighter/pull/6
