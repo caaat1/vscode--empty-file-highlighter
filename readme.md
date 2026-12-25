@@ -32,7 +32,7 @@ Open the Settings editor (`Ctrl+,`, or `Cmd+,` on macOS) and search for `emptyFi
 
 ## Known Issues
 
-- A folder that also holds Git changes or problems (errors, warnings) below it shows VS Code's own faded dot, "Contains emphasized items", in place of `∋`: VS Code replaces every badge of such a folder with it. What is empty inside still shows its own badge, and the Empty Files and Folders section lists it.
+- A folder that also holds Git changes or problems (errors, warnings) below it shows VS Code's own faded dot, "Contains emphasized items", in place of `∋`: VS Code replaces every badge of such a folder with it. What is empty inside still shows its own badge, and the Empty Files and Folders section lists it. I've asked the VS Code team to [show both the badge and the dot](https://github.com/microsoft/vscode/issues/354854). If you'd like that too, a 👍 on the first post there helps.
 
 Found another? Report it in the [issues](https://github.com/caaat1/vscode--empty-file-highlighter/issues).
 
