@@ -36,6 +36,14 @@ Open the Settings editor (`Ctrl+,`, or `Cmd+,` on macOS) and search for `emptyFi
 
 Found another? Report it in the [issues](https://github.com/caaat1/vscode--empty-file-highlighter/issues).
 
+## More extensions
+
+I also make these:
+
+- [Mark & Pin Files](https://marketplace.visualstudio.com/items?itemName=fibber.mark-files-plus): mark files in the explorer with a push pin, a symbol or a color, and see them all in one list.
+- [Lock/Unlock All Editor Groups](https://marketplace.visualstudio.com/items?itemName=fibber.lock-all-groups): keep files from opening in the wrong place by locking all editor groups at once, floating windows included.
+- [Workbench Color Editor](https://marketplace.visualstudio.com/items?itemName=fibber.workbench-color-customizations): change the colors of VS Code's window with sliders and see the result as you go.
+
 ## Release Notes
 
 See [changelog.md](changelog.md).
