@@ -120,5 +120,5 @@
     "watch": "esbuild src/extension.ts --bundle --external:vscode --format=cjs --outfile=out/extension.cjs --platform=node --sourcemap --watch=forever"
   },
   "type": "module",
-  "version": "0.3.2"
+  "version": "0.3.3"
 }
