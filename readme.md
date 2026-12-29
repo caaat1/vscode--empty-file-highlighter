@@ -46,7 +46,7 @@ I also make these:
 - [Lock/Unlock All Editor Groups](https://marketplace.visualstudio.com/items?itemName=fibber.lock-all-groups): keep files from opening in the wrong place by locking all editor groups at once, floating windows included.
 - [Workbench Color Editor](https://marketplace.visualstudio.com/items?itemName=fibber.workbench-color-customizations): change the colors of VS Code's window with sliders and see the result as you go.
 
-See [all my extensions](https://marketplace.visualstudio.com/publishers/fibber) on the Marketplace.
+See all my extensions on the [Marketplace](https://marketplace.visualstudio.com/publishers/fibber) or on [Open VSX](https://open-vsx.org/namespace/fibber).
 
 ## Release Notes
 
