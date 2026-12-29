@@ -1,0 +1,54 @@
+name: Publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        default: false
+        description: Publish to both stores (off builds the file only)
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install
+      - run: npm run validate
+      - run: npm run package
+      - uses: actions/upload-artifact@v7
+        with:
+          if-no-files-found: error
+          name: vsix
+          path: vsix/*.vsix
+
+  publish:
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    needs: build
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install --ignore-scripts
+      - uses: actions/download-artifact@v8
+        with:
+          name: vsix
+          path: vsix
+      - name: Publish to the Marketplace
+        run: npx --no-install vsce publish --oidc --skip-duplicate --packagePath vsix/*.vsix
+      - name: Publish to Open VSX
+        run: npx --no-install ovsx publish --trusted-publishing --skip-duplicate --packagePath vsix/*.vsix
