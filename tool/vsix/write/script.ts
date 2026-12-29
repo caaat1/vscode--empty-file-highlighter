@@ -8,7 +8,7 @@ import packageJson from '../../../package.json' with { type: 'json' }
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 
-await mkdir(new URL('../../../vsix/', import.meta.url), { recursive: true })
+await mkdir('vsix', { recursive: true })
 await createVSIX({
   cwd: root,
   dependencies: false,
