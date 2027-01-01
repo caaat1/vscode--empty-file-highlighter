@@ -60,7 +60,7 @@
   ],
   "description": "Marks and lists empty files and empty folders in the Explorer, and marks the folders holding them. A fork of Empty File Highlighter.",
   "devDependencies": {
-    "@fibber/eslint-config-taut": "github:caaat1/eslint--config--taut#v0.1.15",
+    "@fibber/eslint-config-taut": "github:caaat1/eslint--config--taut#v0.1.18",
     "@types/node": "^22.20.8",
     "@types/vscode": "1.101.0",
     "@vscode/vsce": "4.1.1",
