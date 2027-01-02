@@ -1,4 +1,4 @@
-import { format } from 'node:util'
+import { format, types } from 'node:util'
 import {
   type ConfigurationChangeEvent,
   EventEmitter,
@@ -48,7 +48,7 @@ const indexSettingList = [
 const watchGlob = '**/*'
 
 function logError(log: Readonly<LogOutputChannel>, error: unknown): void {
-  if (Error.isError(error)) {
+  if (types.isNativeError(error)) {
     log.error(error)
   } else {
     log.error(format('%s', error))
